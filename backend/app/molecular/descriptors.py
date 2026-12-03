@@ -222,8 +222,13 @@ def compute_fingerprints(
 def extract_tabular_feature_vector(
     mol: Chem.Mol,
     include_mordred: bool = False,
+    feature_set: str = "v1",
 ) -> tuple[np.ndarray, list[str]]:
-    """Build deterministic numeric vector combining RDKit descriptors, optional Mordred, and compact FPs."""
+    """Build deterministic numeric vector combining RDKit descriptors, optional Mordred, and FPs.
+
+    `feature_set="v1"` preserves legacy 705-dim compatibility (RDKit + ECFP4-512 + MACCS-167).
+    `feature_set="v3_rich"` appends FCFP4-1024 pharmacophoric count features used in OralAbsPredict.
+    """
     rd_desc = compute_rdkit_descriptors(mol)
     names = list(CORE_PHYSICOCHEMICAL_NAMES)
     values = [rd_desc[n] for n in names]
@@ -241,7 +246,10 @@ def extract_tabular_feature_vector(
     fp_names = [f"ecfp_{i}" for i in range(len(ecfp_vec))] + [
         f"maccs_{i}" for i in range(len(maccs_vec))
     ]
-    vec = np.concatenate(
-        [np.asarray(values, dtype=np.float32), ecfp_vec, maccs_vec]
-    )
+    parts = [np.asarray(values, dtype=np.float32), ecfp_vec, maccs_vec]
+    if feature_set == "v3_rich":
+        fcfp4_vec = fps["vectors"]["fcfp4"]
+        parts.append(fcfp4_vec)
+        fp_names.extend([f"fcfp4_{i}" for i in range(len(fcfp4_vec))])
+    vec = np.concatenate(parts)
     return vec, names + fp_names

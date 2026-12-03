@@ -30,11 +30,15 @@ def generate_conformers(
     params.randomSeed = seed
     params.useSmallRingTorsions = True
     params.pruneRmsThresh = 0.35
+    params.maxIterations = 20
+    if mol.GetNumHeavyAtoms() > 75:
+        params.useRandomCoords = True
 
     conf_ids = list(AllChem.EmbedMultipleConfs(mol_h, numConfs=max(1, num_conformers), params=params))
-    if not conf_ids:
-        # Fallback with random coordinates for strained/macrocyclic molecules
+    if not conf_ids and not params.useRandomCoords:
+        # Fallback with bounded random coordinates for strained/macrocyclic/bridged molecules
         params.useRandomCoords = True
+        params.maxIterations = 20
         conf_ids = list(AllChem.EmbedMultipleConfs(mol_h, numConfs=max(1, num_conformers), params=params))
 
     if not conf_ids:

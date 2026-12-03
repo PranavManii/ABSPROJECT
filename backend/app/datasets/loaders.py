@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
+
+import pandas as pd
 
 
 # Curated literature-verified small-molecule pharmacokinetic benchmark drugs
@@ -48,17 +51,39 @@ def load_curated_reference_rows() -> list[dict[str, Any]]:
     return [dict(row) for row in CURATED_REFERENCE_ADME_DATA]
 
 
-def load_tdc_dataset(dataset_name: str, cache_dir: str = "./data/datasets") -> list[dict[str, Any]]:
-    """Load an ADME dataset from Therapeutics Data Commons (PyTDC) if installed and reachable."""
+def _resolve_local_tdc_tab(dataset_name: str, cache_dir: str = "./data/datasets") -> Path | None:
+    """Return an existing local TDC `.tab` file if present in `cache_dir` or `backend/data/datasets`."""
+    filename = f"{dataset_name.lower()}.tab"
+    candidates = [
+        Path(cache_dir) / filename,
+        Path(__file__).resolve().parents[2] / "data" / "datasets" / filename,
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
+def load_tdc_adme_dataframe(dataset_name: str, cache_dir: str = "./data/datasets") -> pd.DataFrame:
+    """Load a TDC ADME dataset from a local `.tab` cache when available, otherwise via `PyTDC`."""
+    local_tab = _resolve_local_tdc_tab(dataset_name, cache_dir=cache_dir)
+    if local_tab is not None:
+        return pd.read_csv(local_tab, sep="\t")
+
     try:
         from tdc.single_pred import ADME  # type: ignore
     except ImportError as exc:
         raise RuntimeError(
-            "PyTDC is not installed. Install optional dependency `PyTDC` or upload CSV/SDF."
+            "PyTDC is not installed and no local dataset file was found for "
+            f"'{dataset_name}'. Install optional dependency `PyTDC` or upload CSV/SDF."
         ) from exc
 
-    data = ADME(name=dataset_name, path=cache_dir)
-    df = data.get_data()
+    return ADME(name=dataset_name, path=cache_dir).get_data()
+
+
+def load_tdc_dataset(dataset_name: str, cache_dir: str = "./data/datasets") -> list[dict[str, Any]]:
+    """Load an ADME dataset from local TDC `.tab` cache or Therapeutics Data Commons (`PyTDC`)."""
+    df = load_tdc_adme_dataframe(dataset_name, cache_dir=cache_dir)
     rows: list[dict[str, Any]] = []
     name_lower = dataset_name.lower()
 

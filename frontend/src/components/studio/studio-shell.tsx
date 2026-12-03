@@ -287,7 +287,7 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
             diagnosis or replacement of laboratory experiments.
           </p>
           <p className="flex items-center gap-2">
-            {activeModel ? `${activeModel.name} · ${activeModel.stage}` : "No active model"}
+            {activeModel ? `${activeModel.name} v${activeModel.version} · ${activeModel.stage}` : "No active model"}
           </p>
         </footer>
       </div>

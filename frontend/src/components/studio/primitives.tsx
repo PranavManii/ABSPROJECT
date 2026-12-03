@@ -135,11 +135,12 @@ export function Bar({
     emerald: "bg-gradient-to-r from-emerald-400 to-emerald-600",
     amber: "bg-gradient-to-r from-amber-400 to-amber-600",
   } as const;
+  const safeValue = typeof value === "number" && Number.isFinite(value) ? value : 0;
   return (
     <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}>
       <div
         className={cn("h-full rounded-full transition-[width] duration-700", tones[tone])}
-        style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
+        style={{ width: `${Math.max(0, Math.min(100, safeValue))}%` }}
       />
     </div>
   );

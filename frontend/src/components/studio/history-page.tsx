@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, History, Search } from "lucide-react";
 import { moleculesApi, predictionsApi } from "@/lib/api";
 import { useWorkspace } from "@/lib/auth-context";
+import { formatPercent, isFiniteNumber } from "@/lib/format";
 import {
   EmptyState,
   LoadingBlock,
@@ -61,7 +62,7 @@ export function HistoryPage() {
           molecule?.smiles.toLowerCase().includes(q) ||
           prediction.id.toLowerCase().includes(q);
         if (!matches) return false;
-        if (filter === "likely") return out.hia_prob >= 0.75;
+        if (filter === "likely") return isFiniteNumber(out?.hia_prob) && out.hia_prob >= 0.75;
         if (filter === "uncertain") return prediction.applicability_domain_json?.status !== "in_domain";
         if (filter === "out") return prediction.applicability_domain_json?.status === "out_of_domain";
         return true;
@@ -215,10 +216,10 @@ export function HistoryPage() {
                         })}
                       </td>
                       <td className="px-4 py-3 font-mono text-[12px] text-ink tabular-nums">
-                        {(out.hia_prob * 100).toFixed(1)}%
+                        {formatPercent(out?.hia_prob, 1, "—")}
                       </td>
                       <td className="px-4 py-3 font-mono text-[12px] text-ink tabular-nums">
-                        {(out.hob_50_prob * 100).toFixed(1)}%
+                        {formatPercent(out?.hob_50_prob, 1, "—")}
                       </td>
                       <td className="px-4 py-3">
                         <StatusPill

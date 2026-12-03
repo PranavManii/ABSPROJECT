@@ -200,6 +200,8 @@ export function CountUp({
   const inView = useInView(ref, { once: false, amount: 0.6 });
   const [display, setDisplay] = useState(0);
 
+  const safeValue = typeof value === "number" && Number.isFinite(value) ? value : 0;
+
   useEffect(() => {
     if (reduced) return;
     if (!inView) return;
@@ -208,19 +210,19 @@ export function CountUp({
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - t, 3);
-      setDisplay(value * eased);
+      setDisplay(safeValue * eased);
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [inView, value, duration, reduced]);
+  }, [inView, safeValue, duration, reduced]);
 
-  const shown = reduced ? value : inView ? display : 0;
+  const shown = reduced ? safeValue : inView ? display : 0;
 
   return (
     <span ref={ref} className={cn("tabular", className)}>
       {prefix}
-      {shown.toFixed(decimals)}
+      {(Number.isFinite(shown) ? shown : 0).toFixed(decimals)}
       {suffix}
     </span>
   );

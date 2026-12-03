@@ -102,7 +102,11 @@ function GroundedAnswer({ run }: { run: AgentRunResponse }) {
         <span className="font-semibold">Autonomous result.</span>{" "}
         Predicted HIA probability is <span className="font-mono">{numberText(outputs.hia_prob, 4)}</span>;
         HOB &gt;20% probability is <span className="font-mono">{numberText(outputs.hob_20_prob, 4)}</span>;
-        {" "}and the continuous HOB estimate is <span className="font-mono">{numberText(outputs.hob_continuous_pct)}%</span>.
+        {outputs.hob_continuous_pct != null ? (
+          <> and the continuous HOB estimate is <span className="font-mono">{numberText(outputs.hob_continuous_pct)}%</span>.</>
+        ) : (
+          <> continuous HOB % is unavailable (F &gt;= 20% binary labels only).</>
+        )}
       </p>
       <p className="mt-2 text-[12px] leading-relaxed text-ink-soft">
         {shouldAbstain
@@ -130,7 +134,7 @@ function ResultReadout({ analysis }: { analysis: JsonRecord | null | undefined }
         {[
           ["HIA probability", numberText(outputs.hia_prob, 4)],
           ["HOB >20 probability", numberText(outputs.hob_20_prob, 4)],
-          ["HOB estimate", `${numberText(outputs.hob_continuous_pct)}%`],
+          ["HOB estimate", outputs.hob_continuous_pct != null ? `${numberText(outputs.hob_continuous_pct)}%` : "Unavailable"],
           ["HIA uncertainty", numberText(uncertainty.epistemic_hia_std, 4)],
         ].map(([label, value]) => (
           <div key={label} className="rounded-lg border border-border bg-surface px-3 py-2.5">
@@ -146,7 +150,12 @@ function ResultReadout({ analysis }: { analysis: JsonRecord | null | undefined }
           {" · "}Critic: <span className="font-medium text-ink">{String(critic.overall_status ?? "pending").replaceAll("_", " ")}</span>
         </p>
         <p className="mt-1">
-          HOB interval: <span className="font-mono text-ink">{numberText(interval.lower)}–{numberText(interval.upper)}%</span>
+          HOB interval:{" "}
+          <span className="font-mono text-ink">
+            {interval.available && interval.lower != null && interval.upper != null
+              ? `${numberText(interval.lower)}–${numberText(interval.upper)}%`
+              : "Unavailable"}
+          </span>
         </p>
       </div>
 

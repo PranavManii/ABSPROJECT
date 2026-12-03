@@ -656,49 +656,82 @@ export interface PredictBatchRequest {
 
 export interface PredictionOutputs {
   hia_prob: number;
+  hia_prob_uncalibrated?: number;
   hia_binary: number;
-  hia_continuous_pct: number;
-  hob_continuous_pct: number;
+  hia_continuous_pct: number | null;
+  hob_continuous_pct: number | null;
+  continuous_hia_supported?: boolean;
+  continuous_hob_supported?: boolean;
+  continuous_hia_status?: string;
+  continuous_hob_status?: string;
   hob_20_prob: number;
   hob_20_binary: number;
   hob_50_prob: number;
   hob_50_binary: number;
-  solubility_logs: number;
-  permeability_logpapp: number;
-  pgp_inhibition_prob: number;
-  metabolism_prob: number;
+  solubility_logs: number | null;
+  permeability_logpapp: number | null;
+  pgp_inhibition_prob: number | null;
+  metabolism_prob: number | null;
+  decision_thresholds?: {
+    hia_binary: number;
+    hob_20: number;
+    hob_50: number;
+  };
+  calibration_applied?: boolean;
 }
 
 export interface PKFactors {
-  fa: number;
-  fg: number;
-  fh: number;
-  f_total: number;
+  fa: number | null;
+  fg: number | null;
+  fh: number | null;
+  f_total: number | null;
+  mechanistic_latent_unvalidated?: boolean;
   disclaimer: string;
 }
 
 export interface BioMoEWeights {
-  utilization: Record<string, number>;
+  utilization: Record<string, number | null>;
   expert_validation_status: Record<string, boolean>;
 }
 
 export interface UncertaintyData {
-  epistemic_hia_std: number;
-  epistemic_hob_std: number;
-  aleatoric_hia_std: number;
-  aleatoric_hob_std: number;
+  epistemic_hia_std: number | null;
+  epistemic_hob_prob_std?: number | null;
+  epistemic_hob_std: number | null;
+  aleatoric_hia_std: number | null;
+  aleatoric_hob_std: number | null;
+  aleatoric_status?: string;
+  calibration_applied?: boolean;
+  execution_device?: string | null;
+  conformer_mode?: string | null;
   hob_conformal_interval: {
-    lower: number;
-    upper: number;
-    half_width: number;
+    lower: number | null;
+    upper: number | null;
+    half_width: number | null;
     target_coverage: number;
+    n_calibration?: number;
     method: string;
+    available?: boolean;
+    reason?: string | null;
   };
   hia_conformal_set: {
     prediction_set: number[];
     is_ambiguous: boolean;
     confidence_level: number;
+    threshold?: number;
+    n_calibration?: number;
+    method?: string;
+    calibrated?: boolean;
   };
+  hob20_conformal_set?: {
+    prediction_set: number[];
+    is_ambiguous: boolean;
+    confidence_level: number;
+    threshold?: number;
+    n_calibration?: number;
+    method?: string;
+    calibrated?: boolean;
+  } | null;
 }
 
 export interface ApplicabilityDomain {
@@ -754,21 +787,32 @@ export interface ExplanationResponse {
   bond_attributions_json: Array<Record<string, unknown>>;
   shap_values_json: Array<{
     feature?: string;
-    shap_value?: number;
-    value?: number;
+    shap_value?: number | null;
+    abs_importance?: number | null;
+    raw_value?: number | null;
+    value?: number | null;
+    association_note?: string;
   }>;
   substructure_attributions_json: Array<{
+    substructure_smiles?: string;
+    mean_importance?: number | null;
+    atom_indices?: number[];
     smiles?: string;
     smarts?: string;
-    attribution?: number;
+    attribution?: number | null;
     label?: string;
   }>;
   counterfactuals_json: Array<{
     smiles?: string;
     transformation?: string;
-    delta_hia_prob?: number;
-    delta_hob_pct?: number;
-    similarity?: number;
+    tanimoto_similarity?: number | null;
+    hia_prob?: number | null;
+    delta_hia_prob?: number | null;
+    hob_20_prob?: number | null;
+    delta_hob_20_prob?: number | null;
+    hob_continuous_pct?: number | null;
+    delta_hob_pct?: number | null;
+    similarity?: number | null;
   }>;
   similar_molecules_json: Array<Record<string, unknown>>;
   highlighted_svg: string | null;

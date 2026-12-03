@@ -26,6 +26,7 @@ import {
   type ModelArtifactResponse,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/auth-context";
+import { formatFixed, formatPercent, isFiniteNumber, safeBarValue } from "@/lib/format";
 import {
   Bar,
   EmptyState,
@@ -60,10 +61,18 @@ function flattenMetrics(input: Record<string, unknown>, prefix = ""): Array<[str
   return rows;
 }
 
-function ModelCard({ model }: { model: ModelArtifactResponse }) {
+function ModelCard({
+  model,
+  isActive,
+  onSelect,
+}: {
+  model: ModelArtifactResponse;
+  isActive: boolean;
+  onSelect: () => void;
+}) {
   const metrics = useMemo(() => flattenMetrics(model.metrics_json ?? {}).slice(0, 8), [model]);
   return (
-    <Panel className="p-4">
+    <Panel className={cn("p-4", isActive && "border-brand/40")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-[12.5px] font-semibold text-ink">{model.name}</p>
@@ -93,14 +102,26 @@ function ModelCard({ model }: { model: ModelArtifactResponse }) {
               {label.replaceAll("_", " ")}
             </p>
             <p className="font-mono text-[12px] font-medium text-ink tabular-nums">
-              {Math.abs(value) < 1 ? value.toFixed(3) : value.toFixed(2)}
+              {isFiniteNumber(value) ? (Math.abs(value) < 1 ? value.toFixed(3) : value.toFixed(2)) : "—"}
             </p>
           </div>
         ))}
       </div>
-      <div className="mt-3 flex items-center justify-between text-[12px] text-ink-faint">
+      <div className="mt-3 flex items-center justify-between gap-2 text-[12px] text-ink-faint">
         <span>{model.is_validated ? "Validated artifact" : "Unvalidated artifact"}</span>
-        <span>{new Date(model.created_at).toLocaleDateString()}</span>
+        <button
+          type="button"
+          onClick={onSelect}
+          disabled={isActive}
+          className={cn(
+            "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+            isActive
+              ? "border-brand/30 bg-brand/10 text-brand"
+              : "border-border bg-surface text-ink-soft hover:text-ink",
+          )}
+        >
+          {isActive ? "Active" : model.stage === "production" ? "Use production" : "Select (experimental)"}
+        </button>
       </div>
     </Panel>
   );
@@ -145,7 +166,7 @@ function ShapChart({ rows }: { rows: ExplanationResponse["shap_values_json"] }) 
               />
             </div>
             <span className="w-14 text-right font-mono text-[12px] text-ink-faint tabular-nums">
-              {row.value.toFixed(3)}
+              {formatFixed(row.value, 3, "—")}
             </span>
           </div>
         );
@@ -159,7 +180,7 @@ function ShapChart({ rows }: { rows: ExplanationResponse["shap_values_json"] }) 
 }
 
 export function AdvancedPage() {
-  const { activeProjectId, activeModelId, models } = useWorkspace();
+  const { activeProjectId, activeModelId, setActiveModelId, isManualNonProductionModel, models } = useWorkspace();
   const [tab, setTab] = useState<Tab>("models");
 
   const predictionsQuery = useQuery({
@@ -215,6 +236,11 @@ export function AdvancedPage() {
 
       {tab === "models" && (
         <div className="space-y-4">
+          {isManualNonProductionModel && (
+            <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-[12px] text-amber-300">
+              Non-production model intentionally selected for this session. Predictions are unvalidated; switch back to the production model before screening decisions.
+            </div>
+          )}
           {models.length === 0 ? (
             <EmptyState
               icon={<BrainCircuit className="size-5" />}
@@ -224,7 +250,20 @@ export function AdvancedPage() {
           ) : (
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {models.map((model) => (
-                <ModelCard key={model.id} model={model} />
+                <ModelCard
+                  key={model.id}
+                  model={model}
+                  isActive={model.id === activeModelId}
+                  onSelect={() => {
+                    const isProd = model.stage === "production";
+                    setActiveModelId(model.id, !isProd);
+                    if (!isProd) {
+                      toast.warning(`Switched to ${model.stage} model ${model.name} v${model.version} for this session.`);
+                    } else {
+                      toast.success(`Active model set to ${model.name} v${model.version}.`);
+                    }
+                  }}
+                />
               ))}
             </div>
           )}
@@ -368,7 +407,7 @@ function MechanismTab({
                   {symbol as string} · {label as string}
                 </p>
                 <p className="mt-0.5 font-mono text-[14px] font-semibold text-ink tabular-nums">
-                  {typeof value === "number" ? value.toFixed(3) : "—"}
+                  {formatFixed(value, 3, "—")}
                 </p>
               </div>
             ))}
@@ -388,25 +427,25 @@ function MechanismTab({
               <div>
                 <p className="text-[12px] text-ink-faint">Epistemic HIA σ</p>
                 <p className="font-mono text-[13px] font-semibold text-ink tabular-nums">
-                  {uncertainty?.epistemic_hia_std?.toFixed(4) ?? "—"}
+                  {formatFixed(uncertainty?.epistemic_hia_std, 4, "Unavailable")}
                 </p>
               </div>
               <div>
                 <p className="text-[12px] text-ink-faint">Epistemic HOB σ</p>
                 <p className="font-mono text-[13px] font-semibold text-ink tabular-nums">
-                  {uncertainty?.epistemic_hob_std?.toFixed(3) ?? "—"}
+                  {formatFixed(uncertainty?.epistemic_hob_std, 3, "Unavailable")}
                 </p>
               </div>
               <div>
                 <p className="text-[12px] text-ink-faint">Aleatoric HIA σ</p>
                 <p className="font-mono text-[13px] font-semibold text-ink tabular-nums">
-                  {uncertainty?.aleatoric_hia_std?.toFixed(4) ?? "—"}
+                  {formatFixed(uncertainty?.aleatoric_hia_std, 4, "Unavailable")}
                 </p>
               </div>
               <div>
                 <p className="text-[12px] text-ink-faint">Aleatoric HOB σ</p>
                 <p className="font-mono text-[13px] font-semibold text-ink tabular-nums">
-                  {uncertainty?.aleatoric_hob_std?.toFixed(3) ?? "—"}
+                  {formatFixed(uncertainty?.aleatoric_hob_std, 3, "Unavailable")}
                 </p>
               </div>
             </div>
@@ -415,9 +454,11 @@ function MechanismTab({
                 90% conformal interval · {uncertainty?.hob_conformal_interval?.method ?? "split conformal"}
               </p>
               <p className="mt-0.5 font-mono text-[13px] font-semibold text-ink tabular-nums">
-                {uncertainty?.hob_conformal_interval
+                {uncertainty?.hob_conformal_interval?.available &&
+                isFiniteNumber(uncertainty.hob_conformal_interval.lower) &&
+                isFiniteNumber(uncertainty.hob_conformal_interval.upper)
                   ? `${uncertainty.hob_conformal_interval.lower.toFixed(1)}% – ${uncertainty.hob_conformal_interval.upper.toFixed(1)}%`
-                  : "—"}
+                  : "Unavailable"}
               </p>
             </div>
             <div className="flex items-center justify-between text-[12px] text-ink-soft">
@@ -446,10 +487,10 @@ function MechanismTab({
                     </span>
                   </span>
                   <span className="font-mono text-ink tabular-nums">
-                    {(Number(value) * 100).toFixed(1)}%
+                    {formatPercent(value, 1, "Unavailable")}
                   </span>
                 </div>
-                <Bar value={Number(value) * 100} className="mt-1" />
+                <Bar value={safeBarValue(value, 100)} className="mt-1" />
               </div>
             ))}
             {Object.keys(biomoe?.utilization ?? {}).length === 0 && (
@@ -469,10 +510,10 @@ function MechanismTab({
                 <div className="flex items-center justify-between text-[12px]">
                   <span className="capitalize text-ink-soft">{key.replaceAll("_", " ")}</span>
                   <span className="font-mono text-ink tabular-nums">
-                    {(Number(value) * 100).toFixed(1)}%
+                    {formatPercent(value, 1, "Unavailable")}
                   </span>
                 </div>
-                <Bar value={Number(value) * 100} tone="science" className="mt-1" />
+                <Bar value={safeBarValue(value, 100)} tone="science" className="mt-1" />
               </div>
             ))}
           </div>
@@ -480,13 +521,13 @@ function MechanismTab({
             <div>
               <p className="text-[12px] text-ink-faint">Max Tanimoto</p>
               <p className="font-mono text-[12px] font-semibold text-ink tabular-nums">
-                {domain?.max_tanimoto?.toFixed(3) ?? "—"}
+                {formatFixed(domain?.max_tanimoto, 3, "—")}
               </p>
             </div>
             <div>
               <p className="text-[12px] text-ink-faint">OOD score</p>
               <p className="font-mono text-[12px] font-semibold text-ink tabular-nums">
-                {domain?.ood_score?.toFixed(3) ?? "—"}
+                {formatFixed(domain?.ood_score, 3, "—")}
               </p>
             </div>
           </div>
@@ -624,7 +665,7 @@ function ExplainabilityTab({
                   <thead><tr><th>Atom index</th><th>Element</th><th>Attribution</th></tr></thead>
                   <tbody>{result.atom_attributions_json.map((atom,index)=><tr key={index} className="border-t">
                     <td>{atom.atom_idx ?? "—"}</td><td>{atom.symbol ?? "—"}</td>
-                    <td className="py-1 font-mono">{(atom.raw_attribution ?? atom.attribution ?? atom.score)?.toFixed(4) ?? "—"}</td>
+                    <td className="py-1 font-mono">{formatFixed(atom.raw_attribution ?? atom.attribution ?? atom.score, 4, "—")}</td>
                   </tr>)}</tbody>
                 </table>
               </div>
@@ -648,24 +689,27 @@ function ExplainabilityTab({
               {result.substructure_attributions_json.length === 0 && (
                 <p className="text-[12px] text-ink-faint">No substructure attributions returned.</p>
               )}
-              {result.substructure_attributions_json.slice(0, 8).map((row, index) => (
+              {result.substructure_attributions_json.slice(0, 8).map((row, index) => {
+                const subAttr = row.mean_importance ?? row.attribution;
+                return (
                 <div
                   key={index}
                   className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2"
                 >
                   <span className="truncate font-mono text-[12px] text-ink-soft">
-                    {row.smiles || row.smarts || row.label || "substructure"}
+                    {row.substructure_smiles || row.smiles || row.smarts || row.label || "substructure"}
                   </span>
                   <span
                     className={cn(
                       "font-mono text-[12px] tabular-nums",
-                      (row.attribution ?? 0) >= 0 ? "text-brand" : "text-science",
+                      isFiniteNumber(subAttr) && subAttr < 0 ? "text-science" : "text-brand",
                     )}
                   >
-                    {(row.attribution ?? 0).toFixed(3)}
+                    {formatFixed(subAttr, 3, "—")}
                   </span>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </Panel>
 
@@ -682,11 +726,15 @@ function ExplainabilityTab({
                   </p>
                   <div className="mt-1 flex flex-wrap gap-2 text-[12px] text-ink-faint">
                     {row.transformation && <span>{row.transformation}</span>}
-                    {typeof row.delta_hia_prob === "number" && (
+                    {isFiniteNumber(row.delta_hia_prob) && (
                       <span className="font-mono">ΔHIA {(row.delta_hia_prob * 100).toFixed(1)} pp</span>
                     )}
-                    {typeof row.delta_hob_pct === "number" && (
+                    {isFiniteNumber(row.delta_hob_pct) ? (
                       <span className="font-mono">ΔHOB {row.delta_hob_pct.toFixed(1)} pp</span>
+                    ) : (
+                      isFiniteNumber(row.delta_hob_20_prob) && (
+                        <span className="font-mono">ΔHOB&gt;20 {(row.delta_hob_20_prob * 100).toFixed(1)} pp</span>
+                      )
                     )}
                   </div>
                 </div>
@@ -838,7 +886,7 @@ function ActiveLearningTab({
                   {(candidate.smiles as string) || `Candidate ${index + 1}`}
                 </span>
                 <span className="shrink-0 font-mono text-[12px] text-ink-faint">
-                  {typeof candidate.score === "number" ? (candidate.score as number).toFixed(3) : ""}
+                  {formatFixed(candidate.score, 3, "")}
                 </span>
               </div>
             ))}
@@ -950,19 +998,19 @@ function ActiveLearningTab({
             <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-[12px] text-ink-faint">Champion</p>
               <p className="font-mono text-[15px] font-semibold text-ink tabular-nums">
-                {comparison.champion_value.toFixed(4)}
+                {formatFixed(comparison.champion_value, 4, "—")}
               </p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-[12px] text-ink-faint">Challenger</p>
               <p className="font-mono text-[15px] font-semibold text-ink tabular-nums">
-                {comparison.challenger_value.toFixed(4)}
+                {formatFixed(comparison.challenger_value, 4, "—")}
               </p>
             </div>
             <div className="rounded-xl border border-border bg-card p-3">
               <p className="text-[12px] text-ink-faint">Delta</p>
               <p className="flex items-center gap-2 font-mono text-[15px] font-semibold text-ink tabular-nums">
-                {comparison.delta.toFixed(4)}
+                {formatFixed(comparison.delta, 4, "—")}
                 {comparison.promote_recommended && <StatusPill tone="positive">Promote</StatusPill>}
               </p>
             </div>

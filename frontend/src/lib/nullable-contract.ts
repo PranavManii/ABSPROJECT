@@ -1,0 +1,127 @@
+import type { ExplanationResponse, PredictionResponse } from "./api";
+import { formatFixed, formatPercent, isFiniteNumber, safeBarValue } from "./format";
+
+export const SAMPLE_NULLABLE_HYBRID_PREDICTION: PredictionResponse = {
+  id: "pred-nullable-check",
+  project_id: "proj-1",
+  molecule_id: "mol-1",
+  model_id: "model-hybrid",
+  outputs_json: {
+    hia_prob: 0.9817,
+    hia_prob_uncalibrated: 0.9817,
+    hia_binary: 1,
+    hia_continuous_pct: null,
+    hob_continuous_pct: null,
+    continuous_hia_supported: false,
+    continuous_hob_supported: false,
+    continuous_hia_status: "unavailable_insufficient_continuous_labels",
+    continuous_hob_status: "unavailable_insufficient_continuous_labels",
+    hob_20_prob: 0.9242,
+    hob_20_binary: 1,
+    hob_50_prob: 0.9097,
+    hob_50_binary: 1,
+    solubility_logs: null,
+    permeability_logpapp: null,
+    pgp_inhibition_prob: null,
+    metabolism_prob: null,
+    decision_thresholds: { hia_binary: 0.4379, hob_20: 0.8737, hob_50: 0.5 },
+    calibration_applied: true,
+  },
+  pk_factors_json: {
+    fa: 0.88,
+    fg: 0.91,
+    fh: 0.95,
+    f_total: 0.76,
+    mechanistic_latent_unvalidated: true,
+    disclaimer: "Latent decomposition only.",
+  },
+  biomoe_weights_json: {
+    utilization: { solubility: 0.17, absorption: null },
+    expert_validation_status: { solubility: true, absorption: false },
+  },
+  modality_weights_json: { sequence: 0.12, graph: 0.08, conformer_3d: 0.11, tabular: 0.69 },
+  uncertainty_json: {
+    epistemic_hia_std: 0.0809,
+    epistemic_hob_prob_std: 0.0324,
+    epistemic_hob_std: null,
+    aleatoric_hia_std: null,
+    aleatoric_hob_std: null,
+    aleatoric_status: "unavailable_untrained",
+    calibration_applied: true,
+    execution_device: "cpu",
+    conformer_mode: "etkdgv3_unoptimized_inference",
+    hob_conformal_interval: {
+      lower: null,
+      upper: null,
+      half_width: null,
+      target_coverage: 0.9,
+      n_calibration: 0,
+      method: "unavailable",
+      available: false,
+      reason: "Insufficient valid masked validation residuals (< 5).",
+    },
+    hia_conformal_set: {
+      prediction_set: [1],
+      is_ambiguous: false,
+      confidence_level: 0.9,
+    },
+    hob20_conformal_set: {
+      prediction_set: [1],
+      is_ambiguous: false,
+      confidence_level: 0.9,
+    },
+  },
+  applicability_domain_json: {
+    status: "in_domain",
+    should_abstain: false,
+    max_tanimoto: 1.0,
+    mean_top3_tanimoto: 1.0,
+    is_novel_scaffold: false,
+    embedding_ood_zscore: 0.1,
+    ood_score: 0.05,
+    warnings: [],
+    nearest_neighbors: [],
+  },
+  warnings_json: [],
+  created_at: "2026-12-04T00:00:00Z",
+};
+
+export const SAMPLE_NULLABLE_EXPLANATION: ExplanationResponse = {
+  id: "exp-1",
+  project_id: "proj-1",
+  molecule_id: "mol-1",
+  prediction_id: "pred-nullable-check",
+  atom_attributions_json: [{ atom_idx: 0, symbol: "C", raw_attribution: 0.12 }],
+  bond_attributions_json: [],
+  shap_values_json: [{ feature: "MolLogP", shap_value: -0.0005, abs_importance: 0.0005, raw_value: 1.31 }],
+  substructure_attributions_json: [
+    { substructure_smiles: "c1ccccc1", mean_importance: 0.24 },
+    { smiles: "c1ccccc1", attribution: null },
+  ],
+  counterfactuals_json: [
+    {
+      smiles: "CC(=O)Oc1ccccc1C(=O)OC",
+      transformation: "Methyl ester",
+      delta_hia_prob: -0.02,
+      delta_hob_20_prob: -0.04,
+      delta_hob_pct: null,
+      hob_continuous_pct: null,
+    },
+  ],
+  similar_molecules_json: [],
+  highlighted_svg: null,
+  created_at: "2026-12-04T00:00:00Z",
+};
+
+export function summarizeNullablePrediction(pred: PredictionResponse) {
+  return {
+    hiaProb: formatPercent(pred.outputs_json.hia_prob, 1),
+    epistemicHobStd: formatFixed(pred.uncertainty_json.epistemic_hob_std, 2),
+    aleatoricHiaStd: formatFixed(pred.uncertainty_json.aleatoric_hia_std, 4),
+    aleatoricHobStd: formatFixed(pred.uncertainty_json.aleatoric_hob_std, 3),
+    hiaContinuous: formatFixed(pred.outputs_json.hia_continuous_pct, 1),
+    hobContinuous: formatFixed(pred.outputs_json.hob_continuous_pct, 1),
+    hiaFinite: isFiniteNumber(pred.outputs_json.hia_prob),
+    hiaBar: safeBarValue(pred.outputs_json.hia_prob, 100),
+  };
+}

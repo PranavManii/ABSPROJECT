@@ -49,6 +49,11 @@ def build_scientific_report(state: dict[str, Any]) -> tuple[str, dict[str, Any]]
         ],
     }
 
+    hia_cont = outputs.get("hia_continuous_pct")
+    hob_cont = outputs.get("hob_continuous_pct")
+    hia_cont_txt = f"Est. {hia_cont}%" if hia_cont is not None else "Continuous % unavailable (binary labels only)"
+    hob_cont_txt = f"{hob_cont}%" if hob_cont is not None else "Unavailable (F >= 20% binary labels only)"
+
     md_lines = [
         "# PharmaIntelligence Scientific Assessment Report",
         "",
@@ -61,15 +66,15 @@ def build_scientific_report(state: dict[str, Any]) -> tuple[str, dict[str, Any]]
         f"**InChIKey:** `{mol.get('inchikey', 'N/A')}` | **Formula:** `{mol.get('formula', 'N/A')}`",
         "",
         "## 1. BioFusion-MoE Pharmacokinetic Predictions",
-        f"- **HIA Probability:** {outputs.get('hia_prob', 'N/A')} (Class: {outputs.get('hia_binary', 'N/A')}, Est. {outputs.get('hia_continuous_pct', 'N/A')}%)",
+        f"- **HIA Probability:** {outputs.get('hia_prob', 'N/A')} (Class: {outputs.get('hia_binary', 'N/A')}, {hia_cont_txt})",
         f"- **HOB (>20% threshold) Probability:** {outputs.get('hob_20_prob', 'N/A')}",
         f"- **HOB (>50% threshold) Probability:** {outputs.get('hob_50_prob', 'N/A')} (Ordinal consistency enforced: P(>50%) <= P(>20%))",
-        f"- **HOB Continuous Estimate:** {outputs.get('hob_continuous_pct', 'N/A')}%",
+        f"- **HOB Continuous Estimate:** {hob_cont_txt}",
         f"- **HIA Epistemic Uncertainty (MC-dropout std):** {uncertainty.get('epistemic_hia_std', 'N/A')}",
         (
-            f"- **HOB Predictive Interval:** {hob_interval}"
-            if hob_interval
-            else "- **HOB Predictive Interval:** Not available for this checkpoint."
+            f"- **HOB Predictive Interval:** [{hob_interval.get('lower')}%, {hob_interval.get('upper')}%] ({hob_interval.get('method')})"
+            if isinstance(hob_interval, dict) and hob_interval.get("available")
+            else f"- **HOB Predictive Interval:** Unavailable ({hob_interval.get('reason') if isinstance(hob_interval, dict) else 'Not available for this checkpoint.'})"
         ),
         f"- **Mechanistic PK Decomposition (F = Fa x Fg x Fh):** Fa={pk.get('fa', 'N/A')}, Fg={pk.get('fg', 'N/A')}, Fh={pk.get('fh', 'N/A')} -> F={pk.get('f_total', 'N/A')}",
         "",
@@ -79,8 +84,13 @@ def build_scientific_report(state: dict[str, Any]) -> tuple[str, dict[str, Any]]
             f"{outputs.get('hia_prob', 'N/A')}. It is not a clinical outcome or a dose recommendation."
         ),
         (
-            f"- **What the HOB result means:** The continuous oral-bioavailability signal is "
-            f"{outputs.get('hob_continuous_pct', 'N/A')}%. This is a computational estimate that requires experimental validation."
+            "- **What the HOB result means:** "
+            + (
+                f"The continuous oral-bioavailability signal is {hob_cont}%. "
+                if hob_cont is not None
+                else f"The oral-bioavailability (>20%) screening probability is {outputs.get('hob_20_prob', 'N/A')} (continuous % unsupported without continuous experimental training labels). "
+            )
+            + "This is a computational estimate that requires experimental validation."
         ),
         (
             f"- **How to read uncertainty:** HIA epistemic uncertainty is "

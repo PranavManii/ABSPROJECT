@@ -60,7 +60,8 @@ def generate_counterfactuals(
 
     base_pred = predict_with_biofusion(checkpoint, [smiles], use_mc_dropout=False)[0]
     base_hia = base_pred["outputs"]["hia_prob"]
-    base_hob = base_pred["outputs"]["hob_continuous_pct"]
+    base_hob = base_pred["outputs"].get("hob_continuous_pct")
+    base_hob20 = base_pred["outputs"]["hob_20_prob"]
 
     fp_gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
     base_fp = fp_gen.GetFingerprint(mol)
@@ -96,6 +97,12 @@ def generate_counterfactuals(
     )
     out: list[dict[str, Any]] = []
     for (psmi, desc, sim), pred in zip(cf_smiles_list, preds):
+        cand_hob = pred["outputs"].get("hob_continuous_pct")
+        delta_hob = (
+            round(cand_hob - base_hob, 2)
+            if cand_hob is not None and base_hob is not None
+            else None
+        )
         out.append(
             {
                 "smiles": psmi,
@@ -103,8 +110,10 @@ def generate_counterfactuals(
                 "tanimoto_similarity": round(sim, 4),
                 "hia_prob": pred["outputs"]["hia_prob"],
                 "delta_hia_prob": round(pred["outputs"]["hia_prob"] - base_hia, 4),
-                "hob_continuous_pct": pred["outputs"]["hob_continuous_pct"],
-                "delta_hob_pct": round(pred["outputs"]["hob_continuous_pct"] - base_hob, 2),
+                "hob_20_prob": pred["outputs"]["hob_20_prob"],
+                "delta_hob_20_prob": round(pred["outputs"]["hob_20_prob"] - base_hob20, 4),
+                "hob_continuous_pct": cand_hob,
+                "delta_hob_pct": delta_hob,
                 "note": "Model-predicted counterfactual requiring experimental confirmation.",
             }
         )

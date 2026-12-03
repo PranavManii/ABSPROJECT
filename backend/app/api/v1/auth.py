@@ -17,6 +17,7 @@ from app.core.security import (
 )
 from app.db.models import APIKey, Project, User
 from app.db.session import get_db
+from app.ml.pretrained import ensure_pretrained_production_model
 from app.schemas.auth import (
     APIKeyCreateRequest,
     APIKeyResponse,
@@ -54,6 +55,11 @@ def register(payload: UserRegisterRequest, db: Session = Depends(get_db)):
     db.add(default_project)
     db.commit()
     db.refresh(user)
+    db.refresh(default_project)
+
+    # Pre-register compatible pretrained production model so new guest workspaces
+    # do not fall back to training a 6-epoch experimental model on 32 compounds.
+    ensure_pretrained_production_model(db, default_project.id)
 
     record_audit_log(db, user.id, default_project.id, "user_registered", "user", user.id)
 

@@ -74,6 +74,8 @@ def prediction_agent_node(state: ResearchAgentState) -> dict[str, Any]:
     res = tool_predict_biofusion(state["checkpoint_path"], state["smiles"])
     pred = res["prediction"]
     ad = res["applicability_domain"]
+    hob_pct = pred["outputs"].get("hob_continuous_pct")
+    hob_desc = f"HOB={hob_pct:.1f}%" if hob_pct is not None else f"HOB20_prob={pred['outputs']['hob_20_prob']:.3f}"
     return {
         "current_node": "prediction_agent",
         "prediction_result": pred,
@@ -81,7 +83,7 @@ def prediction_agent_node(state: ResearchAgentState) -> dict[str, Any]:
         "timeline": _append_event(
             state,
             "Prediction Agent",
-            f"Executed BioFusion-MoE: HIA={pred['outputs']['hia_prob']:.3f}, HOB={pred['outputs']['hob_continuous_pct']:.1f}%, AD={ad['status']}.",
+            f"Executed BioFusion-MoE: HIA={pred['outputs']['hia_prob']:.3f}, {hob_desc}, AD={ad['status']}.",
             {"outputs": pred["outputs"], "ad_status": ad["status"]},
         ),
     }
@@ -167,8 +169,10 @@ def scientific_critic_node(state: ResearchAgentState) -> dict[str, Any]:
 
 def molecular_design_node(state: ResearchAgentState) -> dict[str, Any]:
     should_opt = bool(state.get("run_design_optimization", False))
-    hob_pct = state.get("prediction_result", {}).get("outputs", {}).get("hob_continuous_pct", 100.0)
-    if should_opt or hob_pct < 50.0:
+    outs = state.get("prediction_result", {}).get("outputs", {})
+    hob_pct = outs.get("hob_continuous_pct")
+    low_hob = (hob_pct < 50.0) if hob_pct is not None else (outs.get("hob_20_binary", 1) == 0)
+    if should_opt or low_hob:
         opt_res = tool_optimize_candidates(state["checkpoint_path"], state["smiles"])
         summary = f"Generated {len(opt_res.get('pareto_front', []))} Pareto-optimal research candidates."
     else:

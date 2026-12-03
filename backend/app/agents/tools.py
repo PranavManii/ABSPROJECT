@@ -10,7 +10,7 @@ from app.ml.inference import load_checkpoint, predict_with_biofusion
 from app.molecular.conformers import generate_conformers
 from app.molecular.descriptors import compute_rdkit_descriptors
 from app.molecular.standardization import standardize_smiles
-from app.uncertainty.conformal import conformal_regression_interval
+from app.uncertainty.conformal import conformal_classification_set, conformal_regression_interval
 from app.uncertainty.domain import assess_applicability_domain
 
 
@@ -53,12 +53,17 @@ def tool_predict_biofusion(checkpoint_path: str, smiles: str) -> dict[str, Any]:
         train_smiles=ckpt.train_smiles,
         epistemic_std=pred["uncertainty_raw"]["epistemic_hia_std"],
     )
+    hob_cont = pred["outputs"].get("hob_continuous_pct")
     hob_ci = conformal_regression_interval(
-        pred["outputs"]["hob_continuous_pct"],
-        ckpt.val_residuals_hob,
-        fallback_std=pred["uncertainty_raw"]["aleatoric_hob_std"] * 10.0,
+        float(hob_cont) if hob_cont is not None else 0.0,
+        getattr(ckpt, "val_residuals_hob", []) if hob_cont is not None else [],
+    )
+    hia_set = conformal_classification_set(
+        pred["outputs"]["hia_prob"],
+        cal_scores=getattr(ckpt, "val_cal_scores_hia", []),
     )
     pred["hob_confidence_interval"] = hob_ci
+    pred["hia_conformal_set"] = hia_set
     return {"prediction": pred, "applicability_domain": ad}
 
 

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, require_permission, require_project_access
+from app.core.config import get_settings
 from app.core.exceptions import NotFoundError, ValidationError
 from app.db.models import ModelArtifact, Molecule, PredictionRecord, User
 from app.db.session import get_db
@@ -51,19 +52,60 @@ def _run_and_persist_predictions(
             train_embeddings=ckpt.train_embeddings,
             epistemic_std=p["uncertainty_raw"]["epistemic_hia_std"],
         )
+        hob_cont_val = p["outputs"].get("hob_continuous_pct")
         hob_ci = conformal_regression_interval(
-            p["outputs"]["hob_continuous_pct"],
-            ckpt.val_residuals_hob,
-            fallback_std=p["uncertainty_raw"]["aleatoric_hob_std"] * 10.0,
+            float(hob_cont_val) if hob_cont_val is not None else 0.0,
+            getattr(ckpt, "val_residuals_hob", []) if hob_cont_val is not None else [],
         )
-        hia_set = conformal_classification_set(p["outputs"]["hia_prob"])
+        hia_set = conformal_classification_set(
+            p["outputs"]["hia_prob"],
+            cal_scores=getattr(ckpt, "val_cal_scores_hia", []),
+        )
+        hob20_set = conformal_classification_set(
+            p["outputs"]["hob_20_prob"],
+            cal_scores=getattr(ckpt, "val_cal_scores_hob20", []),
+        )
 
+        runtime_info = p.get("runtime", {})
         uncertainty_payload = {
             **p["uncertainty_raw"],
             "hob_conformal_interval": hob_ci,
             "hia_conformal_set": hia_set,
+            "hob20_conformal_set": hob20_set,
+            "execution_device": runtime_info.get("execution_device"),
+            "conformer_mode": runtime_info.get("conformer_mode"),
         }
         warnings = list(ad.get("warnings", []))
+        if model_art.stage != "production":
+            warnings.append(
+                f"Model '{model_art.name} v{model_art.version}' is in '{model_art.stage}' stage "
+                "and is not validated for production screening."
+            )
+        if not p["outputs"].get("continuous_hia_supported"):
+            warnings.append(
+                "Continuous HIA (%) estimate is unavailable: checkpoint lacks sufficient validated continuous HIA labels (binary screening only)."
+            )
+        if not p["outputs"].get("continuous_hob_supported"):
+            warnings.append(
+                "Continuous HOB (%) estimate is unavailable: checkpoint lacks sufficient validated continuous HOB labels (F >= 20% screening only)."
+            )
+        if not p["outputs"].get("calibration_applied"):
+            warnings.append(
+                "Probabilities are uncalibrated raw model outputs (no post-hoc temperature scaling stored in checkpoint)."
+            )
+        if p["uncertainty_raw"].get("aleatoric_status") != "trained":
+            warnings.append(
+                "Aleatoric uncertainty heads were not trained for this checkpoint and are reported as unavailable."
+            )
+        if not hob_ci.get("available"):
+            warnings.append(
+                hob_ci.get("reason")
+                or "Split conformal HOB interval is unavailable due to insufficient calibration residuals."
+            )
+        if not hia_set.get("calibrated"):
+            warnings.append(
+                "Conformal HIA classification set uses an uncalibrated fallback threshold (validation scores unavailable)."
+            )
         if hia_set["is_ambiguous"]:
             warnings.append("Conformal HIA prediction set is ambiguous ({0, 1}); low classification confidence.")
 
@@ -112,6 +154,11 @@ def predict_single(
         if not mol_obj:
             raise NotFoundError(f"Molecule '{payload.molecule_id}' not found.")
     elif payload.smiles:
+        settings = get_settings()
+        if len(payload.smiles) > settings.max_smiles_length:
+            raise ValidationError(
+                f"SMILES length exceeds maximum allowed ({settings.max_smiles_length} characters)."
+            )
         parsed = parse_smiles_input(payload.smiles)
         mol_obj, _ = persist_standardized_molecule(db, payload.project_id, parsed.standardization)
     else:
@@ -149,15 +196,28 @@ def predict_batch(
     if not model_art:
         raise NotFoundError(f"Model '{payload.model_id}' not found in project.")
 
+    settings = get_settings()
     mols: list[Molecule] = []
     if payload.molecule_ids:
+        if len(payload.molecule_ids) > settings.max_batch_predict_size:
+            raise ValidationError(
+                f"Batch size exceeds maximum allowed ({settings.max_batch_predict_size})."
+            )
         mols = (
             db.query(Molecule)
             .filter(Molecule.project_id == payload.project_id, Molecule.id.in_(payload.molecule_ids))
             .all()
         )
     elif payload.smiles_list:
+        if len(payload.smiles_list) > settings.max_batch_predict_size:
+            raise ValidationError(
+                f"Batch size exceeds maximum allowed ({settings.max_batch_predict_size})."
+            )
         for smi in payload.smiles_list:
+            if len(smi) > settings.max_smiles_length:
+                raise ValidationError(
+                    f"SMILES length exceeds maximum allowed ({settings.max_smiles_length} characters)."
+                )
             parsed = parse_smiles_input(smi)
             m, _ = persist_standardized_molecule(db, payload.project_id, parsed.standardization)
             mols.append(m)

@@ -78,8 +78,15 @@ services:
       NEO4J_USER: neo4j
       NEO4J_PASSWORD: neo4j_secret
       MLFLOW_TRACKING_URI: http://mlflow:5000
+      DEVICE: ${DEVICE:-auto}
+      CPU_THREADS: ${CPU_THREADS:-0}
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
     depends_on:
       postgres:
         condition: service_healthy
@@ -111,6 +118,8 @@ services:
       NEO4J_USER: neo4j
       NEO4J_PASSWORD: neo4j_secret
       MLFLOW_TRACKING_URI: http://mlflow:5000
+      DEVICE: ${DEVICE:-auto}
+      CPU_THREADS: ${CPU_THREADS:-0}
     depends_on:
       postgres:
         condition: service_healthy

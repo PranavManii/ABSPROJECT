@@ -1,0 +1,24 @@
+# Lightweight CPU-only SQLite deployment (no PostgreSQL, Redis, Neo4j, or NVIDIA Toolkit required)
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pharmaintelligence-backend-lite
+    environment:
+      APP_ENV: development
+      DATABASE_URL: sqlite:///./data/pharmaintelligence.db
+      USE_CELERY: "false"
+      NEO4J_ENABLED: "false"
+      DEVICE: ${DEVICE:-cpu}
+      CPU_THREADS: ${CPU_THREADS:-0}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5

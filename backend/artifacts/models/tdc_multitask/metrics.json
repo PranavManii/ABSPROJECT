@@ -1,0 +1,210 @@
+{
+  "dataset": "TDC multitask ADME (HIA_Hou + Bioavailability_Ma + Caco2_Wang + Pgp_Broccatelli + Solubility_AqSolDB + curated HOB)",
+  "split": {
+    "train": 1546,
+    "val": 331,
+    "test": 332
+  },
+  "split_after_conformer_filter": {
+    "train": 1518,
+    "val": 323,
+    "test": 326,
+    "excluded": 42
+  },
+  "excluded_smiles": [
+    "C=C(C)[C@H]1[C@@H]2OC(=O)[C@@H]1[C@@]1(O)C[C@@H]3O[C@]34C(=O)O[C@H]2[C@]41C",
+    "C=C1C[C@]23CC[C@@H]4[C@](C)(C(=O)OC5O[C@@H](CO)[C@H](O)[C@@H](O)[C@@H]5O)CCC[C@@]4(C)C2CC(O[C@H]2O[C@@H](CO)[C@H](O)C(O[C@H]4O[C@@H](CO)[C@H](O)[C@@H](O)[C@@H]4O)[C@@H]2O[C@H]2O[C@@H](CO)[C@H](O)[C@@H](O)[C@@H]2O)[C@H]1C3",
+    "C=C1[C@@H](O)[C@@]23C[C@@H]1[C@H](O)C[C@H]2[C@]12[C@H](O)CC[C@@]4(C)CN(CC)[C@@H]1[C@@H]3C[C@H]42",
+    "C=CC[N@+]12CC[C@]34c5ccccc5N5C=C6[C@H]7C[C@H]8[C@]9(CC[N@@+]8(CC=C)C/C7=C\\CO)c7ccccc7N(C=C([C@H](C[C@H]31)/C(=C/CO)C2)[C@@H]54)[C@@H]69",
+    "C=C[C@]12CN(C)[C@@H]3[C@H]4CO[C@H](C[C@@H]41)[C@@]1(C(=O)Nc4ccccc41)[C@@H]32",
+    "CC(=O)O[C@]1(C(C)=O)CC[C@@H]2[C@@H]3C=C(Cl)C4=CC(=O)[C@H]5C[C@@H]5[C@]4(C)[C@@H]3CC[C@@]21C",
+    "CC(C)=CCN1CC[C@]2(C)c3cc(O)ccc3C[C@@H]1[C@H]2C",
+    "CC(C)[N+]1(C)[C@@H]2CC[C@@H]1CC(OC(=O)[C@@H](CO)c1ccccc1)C2",
+    "CC1(C)O[C@@H]2[C@H](CO[C@]3(COS(N)(=O)=O)OC(C)(C)O[C@@H]23)O1",
+    "CC1=C[C@@H]2O[C@@H]3[C@@H](O)C[C@@](C)([C@]2(CO)[C@@H](O)C1=O)[C@]31CO1",
+    "CCCC[N+]1(C)[C@@H]2C[C@@H](OC(=O)[C@@H](CO)c3ccccc3)C[C@@H]1[C@H]1O[C@H]12",
+    "CCN(CC)CCCOC(=O)[C@@]1(c2ccccc2)C[C@@H]2CC[C@@H]1C2",
+    "CCN1C[C@@]2(COC)CC[C@@H](OC)[C@]34[C@@H]1[C@@]1(OCO[C@@]15C[C@@H](OC)[C@@H]1C[C@H]3[C@H]5[C@@H]1OC)[C@H](O)[C@@H]24",
+    "CCN1C[C@]2(C)CC[C@@H](O)[C@]34[C@@H]5C[C@H]6[C@@H](O)[C@@H]5[C@](O)(C[C@@H]6OC)[C@@H](C[C@H]23)[C@@H]14",
+    "CCN1C[C@]2(C)CC[C@H](OC)[C@@]34[C@@H]2[C@@H](C(C)=O)[C@@]2(OCO[C@@]25C[C@H](OC)[C@H]2C[C@]3(O)[C@]5(O)[C@@H]2OC)[C@@H]14",
+    "CCN1C[C@]2(COC)CC[C@@H](O)[C@@]34[C@H]5C[C@@H]6[C@@H](OC)[C@@H]5[C@@](O)(C[C@H]6OC)[C@@](O)([C@@H](OC)[C@@H]23)[C@@H]14",
+    "CC[C@@H](C)[C@H]1[C@H](C)[C@H]2C[C@]3(C[C@@H]4C[C@H](C/C=C(/C)[C@@H](O[C@@H]5C[C@@H](OC)[C@@H](O[C@H]6C[C@@H](OC)[C@@H](O)[C@H](C)O6)[C@H](C)O5)[C@@H](C)C=CC=C5CO[C@@H]6[C@@H](O)C(C)=C[C@H](C(=O)O4)[C@]56O)O3)O[C@H]21",
+    "CC[C@@]1([C@H]2O[C@@H]([C@H]3O[C@@](O)(CO)[C@@H](C)C[C@H]3C)C[C@@H]2C)CC[C@H]([C@]2(C)CC[C@@]3(C[C@@H](O)[C@@H](C)[C@@H]([C@H](C)[C@@H](OC)[C@@H](C)C(=O)O)O3)O2)O1",
+    "CC[C@H]1OC(=O)[C@H](C)[C@@H](O[C@H]2C[C@@](C)(OC)[C@@H](O)[C@H](C)O2)[C@H](C)[C@@H](O[C@@H]2O[C@H](C)C[C@H](N(C)C)[C@H]2O)[C@](C)(O)C[C@@H](C)[C@@H]2N[C@@H](COCCOC)O[C@H]([C@H]2C)[C@]1(C)O",
+    "CC[C@H]1[C@@H]2C[C@@H]3[C@@H]4N(C)c5ccccc5[C@]45C[C@@H](C2[C@@H]5O)N3[C@@H]1O",
+    "CC[N+]1(C)[C@@H]2C[C@@H](OC(=O)[C@@H](CO)c3ccccc3)C[C@@H]1[C@H]1O[C@H]12",
+    "CN1CC[C@@]23c4ccccc4N[C@H]1[C@@]21CCN(C)[C@@H]3Nc2ccccc21",
+    "CN1CC[C@]23C(=O)C[C@@H]4C(=CCO[C@H]5CC(=O)N(c6ccccc62)[C@@H]3[C@@H]54)C1",
+    "CN1[C@@H]2CC[C@@H]1CC(OC(=O)C(CO)c1ccccc1)C2",
+    "CN1[C@@H]2CC[C@@H]1CC(OC(=O)c1cn(C)c3ccccc13)C2",
+    "COc1ccc2c3c1O[C@H]1[C@@H](O)CC[C@@H]4[C@H](C2)N(C)CC[C@]341",
+    "C[C@@H]1[C@H]2C3=CC(=O)[C@@H]4[C@]5(C)CC[C@@H](O)[C@@](C)(C(=O)O)[C@H]5CC[C@@]4(C)[C@@]3(C)C[C@H](C)[C@H]2CC[C@H]1C",
+    "C[C@H]1O[C@@H](O[C@H]2[C@@H](O)C[C@H](O[C@H]3[C@@H](O)C[C@H](O[C@H]4CC[C@@]5(C)[C@H](CC[C@@H]6[C@@H]5CC[C@]5(C)[C@@H](C7=CC(=O)OC7)CC[C@]65O)C4)O[C@@H]3C)O[C@@H]2C)C[C@H](O)[C@@H]1O",
+    "C[C@H]1O[C@@H](O[C@H]2[C@@H](O)C[C@H](O[C@H]3[C@@H](O)C[C@H](O[C@H]4CC[C@@]5(C)[C@H](CC[C@@H]6[C@@H]5C[C@@H](O)[C@]5(C)[C@@H](C7=CC(=O)OC7)CC[C@]65O)C4)O[C@@H]3C)O[C@@H]2C)C[C@H](O)[C@@H]1O",
+    "C[C@H]1O[C@@H](O[C@H]2[C@@H](O)C[C@H](O[C@H]3[C@@H](O)C[C@H](O[C@H]4CC[C@]5(C)[C@H](CC[C@@H]6[C@@H]5C[C@@H](O)[C@]5(C)C(C7=CC(=O)OC7)CC[C@]65O)C4)O[C@@H]3C)O[C@@H]2C)C[C@H](O)[C@@H]1O",
+    "C[N+]1(C)[C@H]2CC(OC(=O)[C@H](CO)c3ccccc3)C[C@H]1C1OC12",
+    "Cc1ccc(S(=O)(=O)NC(=O)N[C@@H]2[C@H]3CC[C@](C)([C@H]2O)C3(C)C)cc1",
+    "NCC[C@H](O)C(=O)N[C@@H]1C[C@H](N)[C@@H](O[C@H]2O[C@H](CN)CC[C@H]2N)[C@H](O)[C@H]1O[C@H]1O[C@H](CO)[C@@H](O)[C@H](N)[C@H]1O",
+    "NCC[C@H](O)C(=O)N[C@@H]1C[C@H](N)[C@@H](O[C@H]2O[C@H](CN)[C@@H](O)[C@H](O)[C@H]2O)[C@H](O)[C@H]1O[C@H]1O[C@H](CO)[C@@H](O)[C@H](N)[C@H]1O",
+    "NC[C@@H]1O[C@@H](O[C@H]2[C@H](O)[C@@H](O[C@@H]3O[C@@H](CO)[C@@H](O)[C@H](N)[C@@H]3O)[C@@H](N)C[C@@H]2N)[C@@H](N)C[C@@H]1O",
+    "NC[C@@H]1O[C@H](O[C@H]2C(O)[C@H](O[C@H]3O[C@@H](CO)[C@H](O)[C@H](N)[C@@H]3O)[C@@H](N)C[C@@H]2N)[C@@H](N)C[C@H]1O",
+    "O=C(O[C@@H]1C[C@@H]2C[C@H]3C[C@H](C1)N2CC3=O)c1c[nH]c2ccccc12",
+    "O=C(O[C@H]1C[C@@H]2C[C@H]3C[C@H](C1)N2CC3=O)c1c[nH]c2ccccc12",
+    "O=C1CC[C@]2(O)[C@H]3Cc4ccc(O)c5c4[C@]2(CCN3CC2CC2)[C@@H]1O5",
+    "O[C@](CCN1CCCCC1)(c1ccccc1)[C@@H]1C[C@H]2C=C[C@H]1C2",
+    "Oc1ccc2c3c1O[C@@H]1[C@@H](O)CC[C@]4(O)[C@@H](C2)N(CC2CCC2)CC[C@@]314",
+    "c1ccc2c3c([nH]c2c1)[C@H]1[C@H]2CC[C@@H]([C@H]4CCCNC42)N1CC3"
+  ],
+  "labels": {
+    "train": {
+      "target_hia_binary": {
+        "n": 397,
+        "positive": 351,
+        "negative": 46
+      },
+      "target_hob_20": {
+        "n": 435,
+        "positive": 332,
+        "negative": 103
+      }
+    },
+    "val": {
+      "target_hia_binary": {
+        "n": 96,
+        "positive": 77,
+        "negative": 19
+      },
+      "target_hob_20": {
+        "n": 98,
+        "positive": 76,
+        "negative": 22
+      }
+    },
+    "test": {
+      "target_hia_binary": {
+        "n": 92,
+        "positive": 73,
+        "negative": 19
+      },
+      "target_hob_20": {
+        "n": 111,
+        "positive": 88,
+        "negative": 23
+      }
+    }
+  },
+  "config": {
+    "epochs": 30,
+    "patience": 6,
+    "d_model": 96,
+    "lr": 0.0005,
+    "batch_size": 64,
+    "limit": 0,
+    "max_tdc_rows": 2200,
+    "seed": 42
+  },
+  "metrics": {
+    "hia_binary": {
+      "n_samples": 92,
+      "balanced_accuracy": 0.7105,
+      "accuracy": 0.8804,
+      "precision": 0.869,
+      "recall": 1.0,
+      "specificity": 0.4211,
+      "f1_score": 0.9299,
+      "mcc": 0.6049,
+      "roc_auc": 0.9849,
+      "pr_auc": 0.9963,
+      "brier_score": 0.0776,
+      "ece": 0.1211,
+      "confusion_matrix": {
+        "tn": 8,
+        "fp": 11,
+        "fn": 0,
+        "tp": 73
+      }
+    },
+    "hob_20": {
+      "n_samples": 111,
+      "balanced_accuracy": 0.5813,
+      "accuracy": 0.8198,
+      "precision": 0.8208,
+      "recall": 0.9886,
+      "specificity": 0.1739,
+      "f1_score": 0.8969,
+      "mcc": 0.3177,
+      "roc_auc": 0.5929,
+      "pr_auc": 0.8485,
+      "brier_score": 0.1544,
+      "ece": 0.0751,
+      "confusion_matrix": {
+        "tn": 4,
+        "fp": 19,
+        "fn": 1,
+        "tp": 87
+      }
+    },
+    "ordinal_consistency_rate": 1.0
+  },
+  "metrics_tuned": {
+    "hia_binary": {
+      "n_samples": 92,
+      "balanced_accuracy": 0.9041,
+      "accuracy": 0.8478,
+      "precision": 1.0,
+      "recall": 0.8082,
+      "specificity": 1.0,
+      "f1_score": 0.8939,
+      "mcc": 0.6822,
+      "roc_auc": 0.9849,
+      "pr_auc": 0.9963,
+      "brier_score": 0.0776,
+      "ece": 0.1211,
+      "confusion_matrix": {
+        "tn": 19,
+        "fp": 0,
+        "fn": 14,
+        "tp": 59
+      },
+      "decision_threshold": 0.9223
+    },
+    "hob_20": {
+      "n_samples": 111,
+      "balanced_accuracy": 0.5156,
+      "accuracy": 0.4865,
+      "precision": 0.8039,
+      "recall": 0.4659,
+      "specificity": 0.5652,
+      "f1_score": 0.5899,
+      "mcc": 0.0253,
+      "roc_auc": 0.5929,
+      "pr_auc": 0.8485,
+      "brier_score": 0.1544,
+      "ece": 0.0751,
+      "confusion_matrix": {
+        "tn": 13,
+        "fp": 10,
+        "fn": 47,
+        "tp": 41
+      },
+      "decision_threshold": 0.8574
+    }
+  },
+  "decision_thresholds": {
+    "hia_binary": {
+      "threshold": 0.9223,
+      "val_balanced_accuracy": 0.8168
+    },
+    "hob_20": {
+      "threshold": 0.8574,
+      "val_balanced_accuracy": 0.6627
+    },
+    "hob_50": {
+      "threshold": 0.7899,
+      "val_balanced_accuracy": 0.6667
+    }
+  },
+  "best_epoch": 6,
+  "elapsed_seconds": 558.3,
+  "checkpoint_path": "artifacts/models/tdc_multitask/biofusion_moe.pt"
+}

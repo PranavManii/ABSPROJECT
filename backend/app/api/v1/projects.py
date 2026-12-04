@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, require_permission, require_project_access
 from app.db.models import Project, ProjectMember, User
 from app.db.session import get_db
+from app.ml.pretrained import ensure_pretrained_production_model
 from app.schemas.auth import ProjectCreateRequest, ProjectResponse
 
 router = APIRouter(prefix="/projects", tags=["Projects"])
@@ -27,6 +28,7 @@ def create_project(
     db.add(proj)
     db.commit()
     db.refresh(proj)
+    ensure_pretrained_production_model(db, proj.id)
     return ProjectResponse.model_validate(proj, from_attributes=True)
 
 

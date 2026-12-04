@@ -65,14 +65,19 @@ def scaffold_split(
     test_ratio: float = 0.15,
     seed: int = 42,
 ) -> dict[str, list[str]]:
-    """Bemis-Murcko scaffold split ensuring all compounds sharing a scaffold stay in one split."""
+    """Bemis-Murcko scaffold split ensuring all compounds sharing a scaffold or InChIKey stay in one split."""
     if val_ratio + test_ratio >= 0.9:
         raise ValidationError("val_ratio + test_ratio must be < 0.9.")
 
-    scaffold_groups: dict[str, list[DatasetRecord]] = defaultdict(list)
+    # Group by InChIKey first so duplicate/tautomeric entries share one scaffold assignment.
+    by_ik: dict[str, list[DatasetRecord]] = defaultdict(list)
     for rec in records:
-        scaff = rec.murcko_scaffold or rec.inchikey
-        scaffold_groups[scaff].append(rec)
+        by_ik[rec.inchikey].append(rec)
+
+    scaffold_groups: dict[str, list[DatasetRecord]] = defaultdict(list)
+    for ik, ik_recs in by_ik.items():
+        scaff = next((r.murcko_scaffold for r in ik_recs if r.murcko_scaffold), "") or ik
+        scaffold_groups[scaff].extend(ik_recs)
 
     # Sort deterministically by group size descending, with tie-breaking seeded shuffle
     rng = np.random.default_rng(seed)

@@ -16,8 +16,9 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
-import { moleculesApi, predictionsApi, type MoleculeDetailResponse, type PredictionResponse } from "@/lib/api";
+import { moleculesApi, predictionsApi, type MoleculeDetailResponse, type PredictionOutputs, type PredictionResponse } from "@/lib/api";
 import { useWorkspace } from "@/lib/auth-context";
+import { formatFixed, formatPercent, isFiniteNumber, safeBarValue } from "@/lib/format";
 import { StructurePane } from "./structure-pane";
 import { Term } from "@/components/site/term";
 import { CountUp } from "@/components/motion/reveal";
@@ -41,16 +42,23 @@ const EXAMPLES = [
 
 const MODALITY_LABELS = ["Sequence", "Graph", "3D conformer", "Physicochemical"];
 
-function interpretHIA(prob: number) {
-  if (prob >= 0.75) return "High predicted probability of efficient intestinal absorption.";
-  if (prob >= 0.45) return "Moderate predicted absorption; solubility or permeability may limit uptake.";
-  return "Low predicted absorption; formulation or structural changes may be needed.";
+function interpretHIA(out: PredictionOutputs) {
+  const t = out.decision_thresholds?.hia_binary;
+  const threshNote = isFiniteNumber(t) ? ` (model threshold ${(t * 100).toFixed(1)}%)` : "";
+  if (out.hia_binary === 1) {
+    return `Classified as likely absorbed across the human intestinal lining${threshNote}.`;
+  }
+  return `Classified as limited intestinal absorption${threshNote}; solubility, polarity, or permeability may restrict uptake.`;
 }
 
-function interpretHOB(p20: number, p50: number) {
-  if (p50 >= 0.65) return "Strong likelihood of achieving over 50% oral bioavailability.";
-  if (p20 >= 0.6) return "Likely to exceed 20% bioavailability, though first-pass metabolism may cap exposure.";
-  return "Oral bioavailability is likely limited by poor absorption or first-pass clearance.";
+function interpretHOB(out: PredictionOutputs) {
+  if (out.hob_50_binary === 1) {
+    return "Classified as likely to exceed 50% oral bioavailability at the checkpoint's validated thresholds.";
+  }
+  if (out.hob_20_binary === 1) {
+    return "Classified as likely to exceed 20% oral bioavailability, though first-pass clearance may keep exposure below 50%.";
+  }
+  return "Classified below the 20% oral bioavailability threshold; limited absorption or first-pass metabolism may cap exposure.";
 }
 
 export function AnalysisWorkspace({
@@ -60,7 +68,8 @@ export function AnalysisWorkspace({
   initialSmiles?: string;
   initialName?: string;
 }) {
-  const { mode, activeProjectId, ensureModelReady } = useWorkspace();
+  const { mode, activeProjectId, activeModelId, models, ensureModelReady } = useWorkspace();
+  const activeModel = models.find((m) => m.id === activeModelId);
   const queryClient = useQueryClient();
 
   const [smiles, setSmiles] = useState(initialSmiles ?? "CC(=O)Oc1ccccc1C(=O)O");
@@ -465,6 +474,8 @@ export function AnalysisWorkspace({
                     </h2>
                     <p className="font-mono text-[12px] text-ink-faint">
                       {molecule.molecular_formula} · InChIKey {molecule.inchikey.slice(0, 14)}…
+                      {activeModel ? ` · ${activeModel.name} v${activeModel.version} (${activeModel.stage})` : ""}
+                      {uncertainty?.execution_device ? ` · ${uncertainty.execution_device.toUpperCase()}` : ""}
                     </p>
                   </div>
                 </div>
@@ -478,13 +489,23 @@ export function AnalysisWorkspace({
                 </button>
               </div>
 
+              {activeModel && activeModel.stage !== "production" && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-[12px] leading-relaxed text-amber-300">
+                  <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+                  <span>
+                    <strong className="font-semibold">Experimental model selected.</strong>{" "}
+                    {activeModel.name} v{activeModel.version} is in <code>{activeModel.stage}</code> stage and is not validated for production screening.
+                  </span>
+                </div>
+              )}
+
               {domain && (domain.should_abstain || domain.status === "out_of_domain") && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-[12px] leading-relaxed text-amber-300">
                   <ShieldAlert className="mt-0.5 size-4 shrink-0" />
                   <span>
                     <strong className="font-semibold">Low model familiarity.</strong>{" "}
                     This structure differs substantially from the training chemistry
-                    (nearest similarity {domain.max_tanimoto.toFixed(2)}). Treat the
+                    (nearest similarity {formatFixed(domain.max_tanimoto, 2, "—")}). Treat the
                     prediction with caution and validate experimentally.
                   </span>
                 </div>
@@ -505,20 +526,30 @@ export function AnalysisWorkspace({
                     </StatusPill>
                   </div>
                   <div className="mt-3 flex items-baseline gap-1">
-                    <span className="font-mono text-[38px] font-semibold tracking-[-0.03em] text-ink tabular-nums">
-                      <CountUp value={out.hia_prob * 100} decimals={1} />
-                    </span>
-                    <span className="text-[15px] text-ink-soft">%</span>
+                    {isFiniteNumber(out.hia_prob) ? (
+                      <>
+                        <span className="font-mono text-[38px] font-semibold tracking-[-0.03em] text-ink tabular-nums">
+                          <CountUp value={out.hia_prob * 100} decimals={1} />
+                        </span>
+                        <span className="text-[15px] text-ink-soft">%</span>
+                      </>
+                    ) : (
+                      <span className="font-mono text-[20px] font-semibold text-ink-soft">Unavailable</span>
+                    )}
                   </div>
                   <p className="text-[12px] text-ink-faint">
-                    Predicted probability — not a measured absorption percentage.
+                    {isFiniteNumber(out.hia_continuous_pct)
+                      ? `Predicted probability (not measured % · est. continuous ${out.hia_continuous_pct.toFixed(1)}%).`
+                      : "Predicted probability (not measured % · continuous % unavailable: binary labels only)."}
                   </p>
-                  <Bar value={out.hia_prob * 100} className="mt-4 h-2" />
+                  <Bar value={safeBarValue(out.hia_prob, 100)} className="mt-4 h-2" />
                   <div className="mt-4 space-y-1.5 border-t border-border pt-3">
-                    <p className="text-[12px] leading-relaxed text-ink-soft">{interpretHIA(out.hia_prob)}</p>
+                    <p className="text-[12px] leading-relaxed text-ink-soft">{interpretHIA(out)}</p>
                     {uncertainty && (
                       <p className="font-mono text-[12px] text-ink-faint">
-                        Epistemic σ ±{(uncertainty.epistemic_hia_std * 100).toFixed(1)} pp
+                        {isFiniteNumber(uncertainty.epistemic_hia_std)
+                          ? `Epistemic σ ±${(uncertainty.epistemic_hia_std * 100).toFixed(1)} pp`
+                          : "Epistemic σ unavailable"}
                       </p>
                     )}
                   </div>
@@ -537,33 +568,41 @@ export function AnalysisWorkspace({
                   <div className="mt-4 space-y-4">
                     <div>
                       <div className="mb-1.5 flex items-baseline justify-between text-[12px]">
-                        <span className="text-ink-soft">P(bioavailability &gt; 20%)</span>
+                        <span className="text-ink-soft">
+                          P(bioavailability &gt; 20%) · {out.hob_20_binary === 1 ? "Pass" : "Below threshold"}
+                        </span>
                         <span className="font-mono text-[13px] font-semibold text-ink tabular-nums">
-                          {(out.hob_20_prob * 100).toFixed(1)}%
+                          {formatPercent(out.hob_20_prob, 1, "Unavailable")}
                         </span>
                       </div>
-                      <Bar value={out.hob_20_prob * 100} />
+                      <Bar value={safeBarValue(out.hob_20_prob, 100)} />
                     </div>
                     <div>
                       <div className="mb-1.5 flex items-baseline justify-between text-[12px]">
-                        <span className="text-ink-soft">P(bioavailability &gt; 50%)</span>
+                        <span className="text-ink-soft">
+                          P(bioavailability &gt; 50%) · {out.hob_50_binary === 1 ? "Pass" : "Below threshold"}
+                        </span>
                         <span className="font-mono text-[13px] font-semibold text-ink tabular-nums">
-                          {(out.hob_50_prob * 100).toFixed(1)}%
+                          {formatPercent(out.hob_50_prob, 1, "Unavailable")}
                         </span>
                       </div>
-                      <Bar value={out.hob_50_prob * 100} tone="science" />
+                      <Bar value={safeBarValue(out.hob_50_prob, 100)} tone="science" />
                     </div>
                   </div>
                   <div className="mt-4 space-y-1.5 border-t border-border pt-3">
                     <p className="text-[12px] leading-relaxed text-ink-soft">
-                      {interpretHOB(out.hob_20_prob, out.hob_50_prob)}
+                      {interpretHOB(out)}
                     </p>
-                    {uncertainty?.hob_conformal_interval && (
-                      <p className="font-mono text-[12px] text-ink-faint">
-                        90% interval [{uncertainty.hob_conformal_interval.lower.toFixed(1)}%,{" "}
-                        {uncertainty.hob_conformal_interval.upper.toFixed(1)}%]
-                      </p>
-                    )}
+                    <p className="font-mono text-[12px] text-ink-faint">
+                      {isFiniteNumber(out.hob_continuous_pct)
+                        ? `Est. continuous HOB: ${out.hob_continuous_pct.toFixed(1)}% · `
+                        : "Continuous HOB % unavailable (binary labels only) · "}
+                      {uncertainty?.hob_conformal_interval?.available &&
+                      isFiniteNumber(uncertainty.hob_conformal_interval.lower) &&
+                      isFiniteNumber(uncertainty.hob_conformal_interval.upper)
+                        ? `90% interval [${uncertainty.hob_conformal_interval.lower.toFixed(1)}%, ${uncertainty.hob_conformal_interval.upper.toFixed(1)}%]`
+                        : "90% conformal interval unavailable"}
+                    </p>
                   </div>
                 </Panel>
 
@@ -603,13 +642,13 @@ export function AnalysisWorkspace({
                     <div>
                       <p className="text-[12px] text-ink-faint">Nearest similarity</p>
                       <p className="font-mono text-[14px] font-semibold text-ink tabular-nums">
-                        {domain ? domain.max_tanimoto.toFixed(3) : "—"}
+                        {formatFixed(domain?.max_tanimoto, 3, "—")}
                       </p>
                     </div>
                     <div>
                       <p className="text-[12px] text-ink-faint">Epistemic HOB σ</p>
                       <p className="font-mono text-[14px] font-semibold text-ink tabular-nums">
-                        {uncertainty ? uncertainty.epistemic_hob_std.toFixed(2) : "—"}
+                        {formatFixed(uncertainty?.epistemic_hob_std, 2, "Unavailable")}
                       </p>
                     </div>
                   </div>
@@ -619,14 +658,22 @@ export function AnalysisWorkspace({
               {tab!=="Overview" && <Panel className="p-5">
                   <div className="space-y-5">
                     {tab==="Molecular Properties"&&<div><p className="folio text-brand">Standardized structure</p><code className="my-3 block break-all text-sm">{molecule.standardized_smiles}</code>
-                      <dl className="result-values">{[["Formula",molecule.molecular_formula],["Weight (Da)",molecule.molecular_weight?.toFixed(2)],["Rings",molecule.num_rings],["Aromatic rings",molecule.aromatic_rings],["Stereocenters",molecule.stereocenters_count],["SA score",molecule.sa_score?.toFixed(2)]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??"—"}</dd></div>)}</dl></div>}
+                      <dl className="result-values">{[["Formula",molecule.molecular_formula],["Weight (Da)",formatFixed(molecule.molecular_weight, 2, "—")],["Rings",molecule.num_rings],["Aromatic rings",molecule.aromatic_rings],["Stereocenters",molecule.stereocenters_count],["SA score",formatFixed(molecule.sa_score, 2, "—")]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??"—"}</dd></div>)}</dl></div>}
                     {tab==="Explainability"&&<p className="text-sm">Select HIA attribution in the structure inspector to compute the atom-level explanation. <Link className="text-brand" href="/advanced">Advanced explanations ↗</Link></p>}
-                    {tab==="Uncertainty"&&<div><h3>How familiar is this prediction?</h3><dl className="result-values">
-                      <div><dt>HIA epistemic σ</dt><dd>{uncertainty?.epistemic_hia_std.toFixed(3)??"—"}</dd></div>
-                      <div><dt>HIA aleatoric σ</dt><dd>{uncertainty?.aleatoric_hia_std.toFixed(3)??"—"}</dd></div>
-                      <div><dt>Applicability domain</dt><dd>{domain?.status.replaceAll("_"," ")??"Unavailable"}</dd></div>
-                      <div><dt>HOB interval method</dt><dd>{uncertainty?.hob_conformal_interval?.method??"—"}</dd></div>
-                    </dl></div>}
+                    {tab==="Uncertainty"&&<div className="space-y-3"><h3>How reliable is this prediction?</h3><dl className="result-values">
+                      <div><dt>HIA epistemic σ</dt><dd>{formatFixed(uncertainty?.epistemic_hia_std, 3, "Unavailable")}</dd></div>
+                      <div><dt>HIA aleatoric σ</dt><dd>{formatFixed(uncertainty?.aleatoric_hia_std, 3, "Unavailable (untrained)")}</dd></div>
+                      <div><dt>HOB epistemic σ</dt><dd>{formatFixed(uncertainty?.epistemic_hob_std, 3, "Unavailable (binary labels only)")}</dd></div>
+                      <div><dt>Applicability domain</dt><dd>{domain?.status ? domain.status.replaceAll("_"," ") : "Unavailable"}</dd></div>
+                      <div><dt>HOB interval method</dt><dd>{uncertainty?.hob_conformal_interval?.method ?? "—"}</dd></div>
+                      <div><dt>Probability calibration</dt><dd>{uncertainty?.calibration_applied ? "Temperature scaled" : "Uncalibrated raw output"}</dd></div>
+                      <div><dt>Execution device</dt><dd>{uncertainty?.execution_device ?? "—"}</dd></div>
+                    </dl>
+                    {prediction.warnings_json && prediction.warnings_json.length > 0 && (
+                      <ul className="space-y-1 rounded-xl border border-amber-400/25 bg-amber-500/[0.06] p-3 text-[12px] text-ink-soft">
+                        {prediction.warnings_json.map((w) => <li key={w}>• {w}</li>)}
+                      </ul>
+                    )}</div>}
                     {pk && tab==="Pharmacokinetics" && (
                       <div>
                         <h3 className="text-[12px] font-semibold text-ink">
@@ -647,7 +694,7 @@ export function AnalysisWorkspace({
                                 {symbol as string} · {label as string}
                               </p>
                               <p className="mt-0.5 font-mono text-[16px] font-semibold text-ink tabular-nums">
-                                {Number(value).toFixed(3)}
+                                {formatFixed(value, 3, "Unavailable")}
                               </p>
                             </div>
                           ))}
@@ -672,10 +719,10 @@ export function AnalysisWorkspace({
                                     </span>
                                   </span>
                                   <span className="font-mono text-ink tabular-nums">
-                                    {(Number(value) * 100).toFixed(1)}%
+                                    {formatPercent(value, 1, "Unavailable")}
                                   </span>
                                 </div>
-                                <Bar value={Number(value) * 100} className="mt-1" />
+                                <Bar value={safeBarValue(value, 100)} className="mt-1" />
                               </div>
                             ))}
                           </div>
@@ -693,10 +740,10 @@ export function AnalysisWorkspace({
                                 <div className="flex items-center justify-between text-[12px]">
                                   <span className="capitalize text-ink-soft">{key.replaceAll("_", " ")}</span>
                                   <span className="font-mono text-ink tabular-nums">
-                                    {(Number(value) * 100).toFixed(1)}%
+                                    {formatPercent(value, 1, "Unavailable")}
                                   </span>
                                 </div>
-                                <Bar value={Number(value) * 100} tone="science" className="mt-1" />
+                                <Bar value={safeBarValue(value, 100)} tone="science" className="mt-1" />
                               </div>
                             ))}
                           </div>

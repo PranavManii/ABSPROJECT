@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from app.datasets.loaders import load_curated_reference_rows
+from app.datasets.loaders import load_curated_reference_rows, load_tdc_adme_dataframe
 
 # Endpoint mapping for TDC ADME datasets. Each entry is (dataset, target field, converter).
 # Bioavailability_Ma is the human oral bioavailability classification (F >= 20%),
@@ -23,10 +23,11 @@ def merge_multitask_frames(
 ) -> list[dict[str, Any]]:
     """Merge (dataset_name, target_field, converter, [(drug_id, smiles, y)]) into unique rows.
 
-    Rows are keyed by RDKit canonical SMILES. Existing labels are never overwritten:
-    a compound present in several sources keeps the first value for each endpoint.
+    Rows are standardized and keyed by InChIKey so tautomer/salt variants merge cleanly.
+    Existing labels are never overwritten: a compound present in several sources keeps
+    the first value for each endpoint.
     """
-    from rdkit import Chem
+    from app.molecular.standardization import standardize_smiles
 
     allowed_elements = {1, 5, 6, 7, 8, 9, 14, 15, 16, 17, 34, 35, 53}
     merged: dict[str, dict[str, Any]] = {}
@@ -34,29 +35,27 @@ def merge_multitask_frames(
 
     for _dataset, field, convert, records in frames:
         for drug_id, smiles, y in records:
-            mol = Chem.MolFromSmiles(smiles)
+            try:
+                std = standardize_smiles(smiles, remove_salts=True, neutralize_charges=False)
+                mol = std.mol
+                canon_smi = std.standardized_smiles
+                ik = std.inchikey
+            except Exception:
+                continue
             if mol is None:
                 continue
-            # Keep the largest organic fragment so salt forms map to their parent
-            # compound; skip organometallics and very large molecules whose 3D
-            # embedding is both out of ADME scope and computationally unstable.
-            fragments = Chem.GetMolFrags(mol, asMols=True)
-            if not fragments:
-                continue
-            mol = max(fragments, key=lambda m: m.GetNumHeavyAtoms())
             elements = {atom.GetAtomicNum() for atom in mol.GetAtoms()}
             if elements - allowed_elements or mol.GetNumHeavyAtoms() > 90:
                 continue
-            key = Chem.MolToSmiles(mol)
-            row = merged.get(key)
+            row = merged.get(ik)
             if row is None:
-                row = {"name": drug_id or key, "smiles": key}
-                merged[key] = row
-                order.append(key)
+                row = {"name": drug_id or canon_smi, "smiles": canon_smi, "inchikey": ik}
+                merged[ik] = row
+                order.append(ik)
             if row.get(field) is None:
                 row[field] = convert(y)
 
-    return [merged[key] for key in order]
+    return [merged[ik] for ik in order]
 
 
 def load_tdc_multitask_rows(
@@ -65,24 +64,18 @@ def load_tdc_multitask_rows(
     seed: int = 42,
     max_tdc_rows: int = 0,
 ) -> list[dict[str, Any]]:
-    """Download and merge HIA, oral bioavailability, Caco-2, P-gp, and solubility data.
+    """Load and merge HIA, oral bioavailability, Caco-2, P-gp, and solubility data.
 
-    Requires the optional `PyTDC` dependency and network access on first use.
+    Prefers existing local `.tab` files under `cache_dir` (or `backend/data/datasets`)
+    and falls back to `PyTDC` (`ADME`) only when a local dataset file is missing.
     Solubility is subsampled deterministically to keep CPU training tractable, and
     `max_tdc_rows` can cap the merged TDC table while still appending curated rows.
     """
-    try:
-        from tdc.single_pred import ADME  # type: ignore
-    except ImportError as exc:
-        raise RuntimeError(
-            "PyTDC is not installed. Install optional dependency `PyTDC` or upload CSV/SDF."
-        ) from exc
-
     frames: list[
         tuple[str, str, Callable[[float], float | int], list[tuple[str, str, float]]]
     ] = []
     for name, field, convert in TDC_MULTITASK_SPECS:
-        df = ADME(name=name, path=cache_dir).get_data()
+        df = load_tdc_adme_dataframe(name, cache_dir=cache_dir)
         if name == "Solubility_AqSolDB" and len(df) > solubility_limit:
             df = df.sample(n=solubility_limit, random_state=seed)
         records = [
@@ -95,20 +88,22 @@ def load_tdc_multitask_rows(
     merged = merge_multitask_frames(frames)
     if max_tdc_rows and len(merged) > max_tdc_rows:
         merged = merged[:max_tdc_rows]
-    by_smiles = {row["smiles"]: row for row in merged}
+    by_ik = {row["inchikey"]: row for row in merged}
 
-    from rdkit import Chem
+    from app.molecular.standardization import standardize_smiles
 
     for row in load_curated_reference_rows():
-        mol = Chem.MolFromSmiles(row["smiles"])
-        if mol is None:
+        try:
+            std = standardize_smiles(row["smiles"], remove_salts=True, neutralize_charges=False)
+        except Exception:
             continue
-        key = Chem.MolToSmiles(mol)
-        target = by_smiles.get(key)
+        ik = std.inchikey
+        key = std.standardized_smiles
+        target = by_ik.get(ik)
         if target is None:
-            target = {"name": row.get("name") or key, "smiles": key}
+            target = {"name": row.get("name") or key, "smiles": key, "inchikey": ik}
             merged.append(target)
-            by_smiles[key] = target
+            by_ik[ik] = target
         for field in (
             "target_hia_binary",
             "target_hia_continuous",

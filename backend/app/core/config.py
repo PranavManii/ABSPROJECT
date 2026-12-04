@@ -56,6 +56,14 @@ class Settings(BaseSettings):
     datasets_dir: Path = Path("./data/datasets")
     models_dir: Path = Path("./artifacts/models")
 
+    # Hardware & Execution Device
+    device: Literal["auto", "cpu", "cuda", "mps"] = "auto"
+    cpu_threads: int = 0
+    inference_batch_size: int = 0
+    use_amp: bool = False
+    max_batch_predict_size: int = 128
+    max_smiles_length: int = 1024
+
     # Foundation Model Settings
     hf_model_name: str = "seyonec/ChemBERTa-zinc-base-v1"
     hf_offline_mode: bool = False

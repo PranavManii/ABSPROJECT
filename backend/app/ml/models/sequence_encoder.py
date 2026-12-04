@@ -18,13 +18,14 @@ OFFSET = 4
 
 
 def tokenize_smiles_fallback(smiles_list: list[str], max_len: int = 128) -> dict[str, torch.Tensor]:
-    """Deterministic character/atom SMILES tokenizer for offline/CPU fallback."""
+    """Deterministic character/atom SMILES tokenizer padded to batch length for fast CPU/GPU execution."""
     char_to_id = {ch: idx + OFFSET for idx, ch in enumerate(SMILES_VOCAB)}
+    eff_len = min(max_len, max((len(s) for s in smiles_list), default=1) + 1)
     ids_batch: list[list[int]] = []
     masks_batch: list[list[int]] = []
     for smi in smiles_list:
-        tokens = [CLS_ID] + [char_to_id.get(c, UNK_ID) for c in smi[: max_len - 1]]
-        pad_len = max_len - len(tokens)
+        tokens = [CLS_ID] + [char_to_id.get(c, UNK_ID) for c in smi[: eff_len - 1]]
+        pad_len = eff_len - len(tokens)
         attn = [1] * len(tokens) + [0] * pad_len
         tokens = tokens + [PAD_ID] * pad_len
         ids_batch.append(tokens)

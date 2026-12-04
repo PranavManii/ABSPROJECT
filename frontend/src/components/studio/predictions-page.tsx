@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { moleculesApi, predictionsApi } from "@/lib/api";
 import { useWorkspace } from "@/lib/auth-context";
+import { formatFixed, formatPercent, isFiniteNumber, safeBarValue } from "@/lib/format";
 import {
   Bar,
   EmptyState,
@@ -87,14 +88,19 @@ export function PredictionsPage() {
 
   const stats = useMemo(() => {
     if (predictions.length === 0) return null;
+    const hiaValues = predictions
+      .map((p) => p.outputs_json?.hia_prob)
+      .filter(isFiniteNumber);
     const avgHia =
-      predictions.reduce((sum, p) => sum + (p.outputs_json?.hia_prob ?? 0), 0) / predictions.length;
+      hiaValues.length > 0
+        ? (hiaValues.reduce((sum, v) => sum + v, 0) / hiaValues.length) * 100
+        : null;
     const inDomain = predictions.filter(
       (p) => p.applicability_domain_json?.status === "in_domain",
     ).length;
     return {
       total: predictions.length,
-      avgHia: avgHia * 100,
+      avgHia,
       inDomain,
       inDomainPct: (inDomain / predictions.length) * 100,
     };
@@ -118,7 +124,7 @@ export function PredictionsPage() {
         <div className="lab-summary">
           {[
             { label: "Stored predictions", value: stats.total.toString() },
-            { label: "Mean HIA probability", value: `${stats.avgHia.toFixed(1)}%` },
+            { label: "Mean HIA probability", value: isFiniteNumber(stats.avgHia) ? `${stats.avgHia.toFixed(1)}%` : "Unavailable" },
             { label: "In applicability domain", value: `${stats.inDomainPct.toFixed(0)}%` },
           ].map((stat) => (
             <div key={stat.label}>
@@ -236,13 +242,13 @@ export function PredictionsPage() {
                       <div>
                         <p className="text-[12px] text-ink-faint">HIA</p>
                         <p className="font-mono text-[12px] font-semibold text-ink tabular-nums">
-                          {(out.hia_prob * 100).toFixed(1)}%
+                          {formatPercent(out?.hia_prob, 1, "—")}
                         </p>
                       </div>
                       <div>
                         <p className="text-[12px] text-ink-faint">HOB &gt; 50%</p>
                         <p className="font-mono text-[12px] font-semibold text-ink tabular-nums">
-                          {(out.hob_50_prob * 100).toFixed(1)}%
+                          {formatPercent(out?.hob_50_prob, 1, "—")}
                         </p>
                       </div>
                     </div>
@@ -264,29 +270,29 @@ export function PredictionsPage() {
                           <p className="text-[12px] font-medium text-ink">Absorption</p>
                           <div className="mt-1.5 flex items-baseline justify-between">
                             <span className="font-mono text-[20px] font-semibold text-ink tabular-nums">
-                              {(out.hia_prob * 100).toFixed(1)}%
+                              {formatPercent(out?.hia_prob, 1, "Unavailable")}
                             </span>
                             <span className="text-[12px] text-ink-faint">
                               probability, not measured
                             </span>
                           </div>
-                          <Bar value={out.hia_prob * 100} className="mt-1.5" />
+                          <Bar value={safeBarValue(out?.hia_prob, 100)} className="mt-1.5" />
                         </div>
                         <div>
                           <p className="text-[12px] font-medium text-ink">Oral bioavailability</p>
                           <div className="mt-2 space-y-2">
                             <div className="flex items-center gap-2 text-[12px]">
                               <span className="w-12 text-ink-faint">&gt;20%</span>
-                              <Bar value={out.hob_20_prob * 100} />
+                              <Bar value={safeBarValue(out?.hob_20_prob, 100)} />
                               <span className="w-12 text-right font-mono text-ink tabular-nums">
-                                {(out.hob_20_prob * 100).toFixed(1)}%
+                                {formatPercent(out?.hob_20_prob, 1, "—")}
                               </span>
                             </div>
                             <div className="flex items-center gap-2 text-[12px]">
                               <span className="w-12 text-ink-faint">&gt;50%</span>
-                              <Bar value={out.hob_50_prob * 100} tone="science" />
+                              <Bar value={safeBarValue(out?.hob_50_prob, 100)} tone="science" />
                               <span className="w-12 text-right font-mono text-ink tabular-nums">
-                                {(out.hob_50_prob * 100).toFixed(1)}%
+                                {formatPercent(out?.hob_50_prob, 1, "—")}
                               </span>
                             </div>
                           </div>
@@ -297,21 +303,23 @@ export function PredictionsPage() {
                         <div>
                           <p className="text-[12px] text-ink-faint">Nearest training similarity</p>
                           <p className="font-mono text-[12px] text-ink tabular-nums">
-                            {domain ? domain.max_tanimoto.toFixed(3) : "—"}
+                            {formatFixed(domain?.max_tanimoto, 3, "—")}
                           </p>
                         </div>
                         <div>
                           <p className="text-[12px] text-ink-faint">90% HOB interval</p>
                           <p className="font-mono text-[12px] text-ink tabular-nums">
-                            {prediction.uncertainty_json?.hob_conformal_interval
+                            {prediction.uncertainty_json?.hob_conformal_interval?.available &&
+                            isFiniteNumber(prediction.uncertainty_json.hob_conformal_interval.lower) &&
+                            isFiniteNumber(prediction.uncertainty_json.hob_conformal_interval.upper)
                               ? `${prediction.uncertainty_json.hob_conformal_interval.lower.toFixed(1)}–${prediction.uncertainty_json.hob_conformal_interval.upper.toFixed(1)}%`
-                              : "—"}
+                              : "Unavailable"}
                           </p>
                         </div>
                         <div>
                           <p className="text-[12px] text-ink-faint">Mechanistic F</p>
                           <p className="font-mono text-[12px] text-ink tabular-nums">
-                            {prediction.pk_factors_json ? prediction.pk_factors_json.f_total.toFixed(3) : "—"}
+                            {formatFixed(prediction.pk_factors_json?.f_total, 3, "—")}
                           </p>
                         </div>
                       </div>

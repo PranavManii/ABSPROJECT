@@ -30,9 +30,9 @@ def select_active_learning_candidates(
             train_smiles=checkpoint.train_smiles,
             epistemic_std=pred["uncertainty_raw"]["epistemic_hia_std"],
         )
-        unc_score = (
-            pred["uncertainty_raw"]["epistemic_hia_std"]
-            + pred["uncertainty_raw"]["epistemic_hob_std"] / 100.0
+        hob_unc = pred["uncertainty_raw"].get("epistemic_hob_std")
+        unc_score = pred["uncertainty_raw"]["epistemic_hia_std"] + (
+            hob_unc / 100.0 if hob_unc is not None else pred["uncertainty_raw"].get("epistemic_hob_prob_std", 0.0)
         )
         novelty_score = 1.0 - ad["max_tanimoto"]
         acq_score = 0.55 * unc_score + 0.45 * novelty_score

@@ -25,6 +25,19 @@ npm-debug.log*
 
 # Local Backups, Screenshots & OS files
 backups/
+*.bak
 screenshots/
 .DS_Store
 Thumbs.db
+mlruns/
+backend/mlruns/
+catboost_info/
+backend/catboost_info/
+backend/artifacts/models/46aaee31-3e18-4b69-9a0c-dd6ff289c4f6/
+backend/artifacts/models/tdc_repro/
+backend/artifacts/models/tdc_hob_v3/hpo_*/
+backend/artifacts/models/tdc_hob_v3/ablation_*/
+backend/artifacts/models/tdc_hob_v3/smoke/
+backend/artifacts/models/tdc_hob_v3/seed_*/
+backend/artifacts/models/tdc_hob_v3/stages/
+backend/data/processed/

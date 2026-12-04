@@ -71,6 +71,8 @@ class UnifiedMultiTaskHeads(nn.Module):
             0.0, 100.0
         )
 
+        hia_log_var = self.hia_log_var(h).squeeze(-1).clamp(-6.0, 4.0)
+        hob_log_var = self.hob_log_var(h).squeeze(-1).clamp(-6.0, 4.0)
         return {
             "hia_logit": hia_logit,
             "hia_prob": hia_prob,
@@ -84,6 +86,8 @@ class UnifiedMultiTaskHeads(nn.Module):
             "pgp_prob": torch.sigmoid(self.pgp_logit_head(h).squeeze(-1)),
             "metabolism_logit": self.metabolism_logit_head(h).squeeze(-1),
             "metabolism_prob": torch.sigmoid(self.metabolism_logit_head(h).squeeze(-1)),
-            "hia_aleatoric_std": torch.exp(0.5 * self.hia_log_var(h).squeeze(-1).clamp(-6.0, 4.0)),
-            "hob_aleatoric_std": torch.exp(0.5 * self.hob_log_var(h).squeeze(-1).clamp(-6.0, 4.0)),
+            "hia_log_var": hia_log_var,
+            "hob_log_var": hob_log_var,
+            "hia_aleatoric_std": torch.exp(0.5 * hia_log_var),
+            "hob_aleatoric_std": torch.exp(0.5 * hob_log_var),
         }

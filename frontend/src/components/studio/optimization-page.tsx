@@ -20,6 +20,7 @@ import {
   type OptimizationRunResponse,
 } from "@/lib/api";
 import { useWorkspace } from "@/lib/auth-context";
+import { formatFixed, formatPercent, isFiniteNumber } from "@/lib/format";
 import {
   EmptyState,
   FieldLabel,
@@ -34,8 +35,8 @@ import { cn } from "@/lib/utils";
 function Scatter({ candidates }: { candidates: CandidateMolecule[] }) {
   const points = candidates
     .map((candidate) => ({
-      x: typeof candidate.similarity === "number" ? candidate.similarity : null,
-      y: typeof candidate.qed === "number" ? candidate.qed : null,
+      x: isFiniteNumber(candidate.similarity) ? candidate.similarity : null,
+      y: isFiniteNumber(candidate.qed) ? candidate.qed : null,
       pareto: candidate.on_pareto_front === true,
       smiles: candidate.smiles,
     }))
@@ -165,18 +166,16 @@ function CandidateTable({ candidates }: { candidates: CandidateMolecule[] }) {
                 {candidate.smiles}
               </td>
               <td className="px-3 py-2.5 font-mono text-ink-soft tabular-nums">
-                {typeof candidate.qed === "number" ? candidate.qed.toFixed(3) : "—"}
+                {formatFixed(candidate.qed, 3, "—")}
               </td>
               <td className="px-3 py-2.5 font-mono text-ink-soft tabular-nums">
-                {typeof candidate.sa_score === "number" ? candidate.sa_score.toFixed(2) : "—"}
+                {formatFixed(candidate.sa_score, 2, "—")}
               </td>
               <td className="px-3 py-2.5 font-mono text-ink-soft tabular-nums">
-                {typeof candidate.similarity === "number" ? candidate.similarity.toFixed(2) : "—"}
+                {formatFixed(candidate.similarity, 2, "—")}
               </td>
               <td className="px-3 py-2.5 font-mono text-ink-soft tabular-nums">
-                {typeof candidate.hia_prob === "number"
-                  ? `${(candidate.hia_prob * 100).toFixed(1)}%`
-                  : "—"}
+                {formatPercent(candidate.hia_prob, 1, "—")}
               </td>
               <td className="px-3 py-2.5">
                 <div className="flex flex-wrap gap-1">

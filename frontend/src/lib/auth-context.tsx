@@ -34,7 +34,8 @@ interface WorkspaceContextValue {
   setActiveProjectId: (id: string | null) => void;
   models: ModelArtifactResponse[];
   activeModelId: string | null;
-  setActiveModelId: (id: string | null) => void;
+  setActiveModelId: (id: string | null, manualOverride?: boolean) => void;
+  isManualNonProductionModel: boolean;
   createProject: (name: string, description?: string) => Promise<ProjectResponse>;
   ensureModelReady: (onProgress?: (msg: string) => void) => Promise<{
     projectId: string;
@@ -175,6 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<InterfaceMode>("beginner");
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
+  const [manualModelOverride, setManualModelOverride] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const modelInitLock = useRef<Promise<{ projectId: string; modelId: string }> | null>(
     null,
@@ -225,10 +227,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     else localStorage.removeItem("pi_active_project_id");
   }, []);
 
-  const setActiveModelId = useCallback((id: string | null) => {
+  const setActiveModelId = useCallback((id: string | null, manualOverride = false) => {
     setSelectedModelId(id);
-    if (id) localStorage.setItem("pi_active_model_id", id);
-    else localStorage.removeItem("pi_active_model_id");
+    setManualModelOverride(manualOverride);
+    if (id && !manualOverride) localStorage.setItem("pi_active_model_id", id);
+    else if (!id) localStorage.removeItem("pi_active_model_id");
   }, []);
 
   const { data: projects = [] } = useQuery({
@@ -253,12 +256,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const activeModelId = useMemo(() => {
     if (models.length === 0) return null;
+    if (manualModelOverride && selectedModelId && models.some((m) => m.id === selectedModelId)) {
+      return selectedModelId;
+    }
+    const prod = models.find((m) => m.stage === "production");
+    if (prod) {
+      // A production checkpoint supersedes any stale locally cached experimental model.
+      const selected = selectedModelId ? models.find((m) => m.id === selectedModelId) : undefined;
+      if (selected && selected.stage === "production") {
+        return selected.id;
+      }
+      return prod.id;
+    }
     if (selectedModelId && models.some((m) => m.id === selectedModelId)) {
       return selectedModelId;
     }
-    const prod = models.find((m) => m.stage === "production") || models[0];
-    return prod.id;
-  }, [models, selectedModelId]);
+    return models[0].id;
+  }, [models, selectedModelId, manualModelOverride]);
+
+  const isManualNonProductionModel = useMemo(() => {
+    const active = models.find((m) => m.id === activeModelId);
+    return Boolean(active && active.stage !== "production");
+  }, [models, activeModelId]);
 
   const createProject = useCallback(
     async (name: string, description?: string) => {
@@ -283,6 +302,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const existingModels = await trainingApi.listModels(pid);
+      if (manualModelOverride && activeModelId && existingModels.some((m) => m.id === activeModelId)) {
+        return { projectId: pid, modelId: activeModelId };
+      }
       const production = existingModels.find((m) => m.stage === "production");
       if (production) {
         // A promoted production checkpoint supersedes any stale locally selected
@@ -350,7 +372,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       return modelInitLock.current;
     },
-    [activeProjectId, activeModelId, user, queryClient, setActiveProjectId, setActiveModelId],
+    [activeProjectId, activeModelId, manualModelOverride, user, queryClient, setActiveProjectId, setActiveModelId],
   );
 
   const retryConnection = useCallback(() => {
@@ -371,6 +393,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       models,
       activeModelId,
       setActiveModelId,
+      isManualNonProductionModel,
       createProject,
       ensureModelReady,
       retryConnection,
@@ -387,6 +410,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       models,
       activeModelId,
       setActiveModelId,
+      isManualNonProductionModel,
       createProject,
       ensureModelReady,
       retryConnection,

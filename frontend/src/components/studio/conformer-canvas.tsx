@@ -18,7 +18,12 @@ export default function ConformerCanvas({sdf,scores}:{sdf:string;scores?:Scores}
   useEffect(()=>{
     const el=host.current!;
     let v:GLViewer;
-    try {v=createViewer(el,{backgroundColor:"#0b0d18",antialias:true});}
+    try {
+      const probe=document.createElement("canvas");
+      const gl=probe.getContext("webgl2")||probe.getContext("webgl")||probe.getContext("experimental-webgl");
+      if(!gl){throw new Error("WebGL context unavailable");}
+      v=createViewer(el,{backgroundColor:"#0b0d18",antialias:true});
+    }
     catch {
       // Synchronize the fallback with failure to acquire the external GL context.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -82,7 +87,7 @@ export default function ConformerCanvas({sdf,scores}:{sdf:string;scores?:Scores}
         if(e.key==="+"||e.key==="-")viewer.current?.zoom(e.key==="+"?1.2:.83,duration());
         else if(e.shiftKey)viewer.current?.translate(e.key==="ArrowLeft"?-12:e.key==="ArrowRight"?12:0,e.key==="ArrowUp"?-12:e.key==="ArrowDown"?12:0,duration());
         else viewer.current?.rotate(e.key==="ArrowLeft"||e.key==="ArrowUp"?-12:12,e.key==="ArrowUp"||e.key==="ArrowDown"?"x":"y",duration());
-      }}>{failed&&<p className="p-4">WebGL unavailable. Download the structure below.</p>}</div>
+      }}>{failed&&<div className="p-4 text-[12px] text-ink-soft space-y-1"><p className="font-medium text-ink">3D WebGL renderer unavailable in this browser.</p><p>Calculated physicochemical descriptors and SDF download remain available below.</p></div>}</div>
     <div className="viewer-tools">
       <select aria-label="Representation" value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>{modes.map(m=><option key={m}>{m}</option>)}</select>
       <button onClick={()=>viewer.current?.zoom(1.25,duration())} aria-label="Zoom in">＋</button><button onClick={()=>viewer.current?.zoom(.8,duration())} aria-label="Zoom out">−</button>

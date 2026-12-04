@@ -76,7 +76,8 @@ class AdaptiveCrossAttentionFusion(nn.Module):
         self,
         modality_embeddings: dict[str, torch.Tensor | None],
         modality_mask: torch.Tensor | None = None,
-    ) -> tuple[torch.Tensor, dict[str, float]]:
+        return_per_sample_weights: bool = False,
+    ) -> tuple[torch.Tensor, dict[str, float]] | tuple[torch.Tensor, dict[str, float], list[dict[str, float]]]:
         """Fuse available modalities.
 
         Args:
@@ -159,9 +160,16 @@ class AdaptiveCrossAttentionFusion(nn.Module):
             gated = gate * ca_vec + (1.0 - gate) * weighted_sum
             fused = self.out_norm(gated + self.ffn(gated))
 
+        weights_cpu = adaptive_weights.detach().cpu().tolist()
         mean_w = adaptive_weights.mean(dim=0).detach().cpu().tolist()
         weight_dict = {
             mod_name: round(float(mean_w[idx]), 4)
             for idx, mod_name in enumerate(MODALITY_ORDER)
         }
+        if return_per_sample_weights:
+            per_sample = [
+                {mod_name: round(float(row[idx]), 4) for idx, mod_name in enumerate(MODALITY_ORDER)}
+                for row in weights_cpu
+            ]
+            return fused, weight_dict, per_sample
         return fused, weight_dict

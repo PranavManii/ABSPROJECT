@@ -7,7 +7,6 @@ and conflict handling stays identical to interactive ingestion.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -16,8 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.core.config import get_settings
 from app.datasets.registry import ingest_dataset_records
 from app.datasets.tdc_loader import load_tdc_multitask_rows
-from app.db.models import Dataset, ModelArtifact, Project
+from app.db.models import Dataset, Project
 from app.db.session import get_session_factory, init_db
+from app.ml.pretrained import ensure_pretrained_production_model
 
 
 def main() -> None:
@@ -27,13 +27,16 @@ def main() -> None:
     parser.add_argument("--project-id", default=None)
     parser.add_argument("--max-tdc-rows", type=int, default=2200)
     parser.add_argument("--version", default="2.0.0-tdc")
+    parser.add_argument("--name", default="BioFusion-MoE")
+    parser.add_argument("--stage", default="production", choices=("production", "experimental", "archived"))
     args = parser.parse_args()
 
     checkpoint = Path(args.checkpoint).resolve()
     metrics_path = Path(args.metrics).resolve()
     if not checkpoint.exists():
         raise SystemExit(f"Checkpoint not found: {checkpoint}")
-    summary = json.loads(metrics_path.read_text())
+    if not metrics_path.exists():
+        raise SystemExit(f"Metrics file not found: {metrics_path}")
 
     settings = get_settings()
     settings.ensure_directories()
@@ -54,7 +57,10 @@ def main() -> None:
             .first()
         )
         if dataset is None:
-            rows = load_tdc_multitask_rows(max_tdc_rows=args.max_tdc_rows)
+            rows = load_tdc_multitask_rows(
+                cache_dir=str(settings.datasets_dir),
+                max_tdc_rows=args.max_tdc_rows,
+            )
             dataset, curation = ingest_dataset_records(
                 db=db,
                 project_id=project.id,
@@ -76,49 +82,21 @@ def main() -> None:
             )
             print(f"dataset {dataset.id}: {curation.num_valid} valid records")
 
-        previous = (
-            db.query(ModelArtifact)
-            .filter(ModelArtifact.project_id == project.id, ModelArtifact.stage == "production")
-            .all()
-        )
-        for model in previous:
-            model.stage = "archived"
-
-        artifact = ModelArtifact(
+        artifact = ensure_pretrained_production_model(
+            db=db,
             project_id=project.id,
-            name="BioFusion-MoE",
-            version=args.version,
-            architecture_type="BioFusion-MoE",
-            stage="production",
+            checkpoint_path=checkpoint,
+            metrics_path=metrics_path,
             dataset_id=dataset.id,
             dataset_version=dataset.version,
-            config_json={
-                "training_dataset": "TDC multitask ADME",
-                "split": summary.get("split"),
-                "split_after_conformer_filter": summary.get("split_after_conformer_filter"),
-                "excluded_conformer_failures": len(summary.get("excluded_smiles", [])),
-                "elapsed_seconds": summary.get("elapsed_seconds"),
-                "decision_thresholds": summary.get("decision_thresholds", {}),
-                "hob20_label_proxy": (
-                    "Bioavailability_Ma oral-bioavailability labels are mapped to the "
-                    "HOB>20% task as a documented proxy, not a direct HOB measurement."
-                ),
-                **summary.get("config", {}),
-            },
-            metrics_json={
-                # Keep the historical top-level endpoint keys (0.5 operating point)
-                # for existing consumers, and expose tuned results alongside them.
-                **summary.get("metrics", {}),
-                "decision_thresholds": summary.get("decision_thresholds", {}),
-                "metrics_at_tuned_threshold": summary.get("metrics_tuned", {}),
-            },
-            artifact_path=str(checkpoint),
-            is_validated=True,
+            version=args.version,
+            name=args.name,
+            stage=args.stage,
+            force_promote=(args.stage == "production"),
         )
-        db.add(artifact)
-        db.commit()
-        db.refresh(artifact)
-        print(f"registered production model {artifact.id} ({artifact.version}) -> {checkpoint}")
+        if artifact is None:
+            raise SystemExit(f"Incompatible or unreadable checkpoint: {checkpoint}")
+        print(f"registered {artifact.stage} model {artifact.id} ({artifact.name} {artifact.version}) -> {checkpoint}")
     finally:
         db.close()
 

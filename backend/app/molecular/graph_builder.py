@@ -29,6 +29,13 @@ EDGE_FEATURE_DIM = 6
 PE_DIM = 8
 
 
+def _atom_valence(atom: Chem.Atom, explicit: bool) -> int:
+    if hasattr(Chem, "ValenceType"):
+        vtype = Chem.ValenceType.EXPLICIT if explicit else Chem.ValenceType.IMPLICIT
+        return int(atom.GetValence(vtype))
+    return int(atom.GetExplicitValence() if explicit else atom.GetImplicitValence())
+
+
 def _atom_features(atom: Chem.Atom) -> list[float]:
     hyb = HYBRIDIZATION_MAP.get(atom.GetHybridization(), 5)
     chiral = int(atom.GetChiralTag())
@@ -45,8 +52,8 @@ def _atom_features(atom: Chem.Atom) -> list[float]:
         1.0 if hyb == 2 else 0.0,
         1.0 if hyb >= 3 else 0.0,
         1.0 if chiral > 0 else 0.0,
-        float(atom.GetExplicitValence()) / 6.0,
-        float(atom.GetImplicitValence()) / 4.0,
+        float(_atom_valence(atom, explicit=True)) / 6.0,
+        float(_atom_valence(atom, explicit=False)) / 4.0,
         1.0 if atom.GetAtomicNum() in {7, 8, 9, 15, 16, 17, 35, 53} else 0.0,
     ]
 

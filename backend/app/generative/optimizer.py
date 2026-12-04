@@ -166,7 +166,9 @@ def run_pareto_molecular_optimization(
             0.25 if ad["status"] == "out_of_domain" else 0.0
         )
         hia_penalized = max(0.0, pred["outputs"]["hia_prob"] - 0.5 * unc_penalty)
-        hob_penalized = max(0.0, pred["outputs"]["hob_continuous_pct"] / 100.0 - 0.5 * unc_penalty)
+        hob_cont_val = pred["outputs"].get("hob_continuous_pct")
+        hob_signal = (hob_cont_val / 100.0) if hob_cont_val is not None else pred["outputs"]["hob_20_prob"]
+        hob_penalized = max(0.0, hob_signal - 0.5 * unc_penalty)
 
         evaluated.append(
             {

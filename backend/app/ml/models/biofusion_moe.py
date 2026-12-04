@@ -31,10 +31,14 @@ class BioFusionMoE(nn.Module):
         hf_model_name: str = "seyonec/ChemBERTa-zinc-base-v1",
         dropout: float = 0.1,
         expert_validation_status: dict[str, bool] | None = None,
+        use_biomoe: bool = True,
+        use_pk_layer: bool = True,
     ) -> None:
         super().__init__()
         self.d_model = d_model
         self.fusion_mode = fusion_mode
+        self.use_biomoe = use_biomoe
+        self.use_pk_layer = use_pk_layer
 
         self.sequence_encoder = SequenceEncoder(
             out_dim=d_model,
@@ -102,7 +106,7 @@ class BioFusionMoE(nn.Module):
 
         tab_emb = self.tabular_encoder(tabular_x.to(device)) if tabular_x is not None else None
 
-        fused, modality_weights = self.fusion(
+        fused, modality_weights, modality_weights_per_sample = self.fusion(
             {
                 "sequence": seq_emb,
                 "graph": graph_emb,
@@ -110,14 +114,43 @@ class BioFusionMoE(nn.Module):
                 "tabular": tab_emb,
             },
             modality_mask=modality_mask.to(device) if modality_mask is not None else None,
+            return_per_sample_weights=True,
         )
 
-        biomoe_out = self.biomoe(fused)
-        pk_out = self.pk_layer(
-            biomoe_out["representation"],
-            aux_outputs=biomoe_out["aux_outputs"],
-            phys_params=phys_params.to(device) if phys_params is not None else None,
-        )
+        if self.use_biomoe:
+            biomoe_out = self.biomoe(fused)
+        else:
+            bsz = fused.size(0)
+            zero_scalar = torch.tensor(0.0, device=device)
+            neutral_probs = torch.full((bsz, len(self.biomoe.experts)), 1.0 / len(self.biomoe.experts), device=device)
+            biomoe_out = {
+                "representation": fused,
+                "aux_outputs": {k: torch.zeros((bsz,), device=device) for k in self.biomoe.experts},
+                "routing_probs": neutral_probs,
+                "expert_utilization": {k: round(1.0 / len(self.biomoe.experts), 4) for k in self.biomoe.experts},
+                "load_balance_loss": zero_scalar,
+                "routing_entropy": zero_scalar,
+                "expert_validation_status": {k: False for k in self.biomoe.experts},
+            }
+
+        if self.use_pk_layer:
+            pk_out = self.pk_layer(
+                biomoe_out["representation"],
+                aux_outputs=biomoe_out["aux_outputs"],
+                phys_params=phys_params.to(device) if phys_params is not None else None,
+            )
+        else:
+            bsz = fused.size(0)
+            neutral = torch.full((bsz,), 0.5, device=device)
+            pk_out = {
+                "fa": neutral,
+                "fg": neutral,
+                "fh": neutral,
+                "f_total": neutral * neutral * neutral,
+                "hob_mechanistic_pct": (neutral * neutral * neutral) * 100.0,
+                "hia_mechanistic_pct": neutral * 100.0,
+                "disclaimer": "Mechanistic PK layer bypassed (ablation mode).",
+            }
         pred_out = self.heads(biomoe_out["representation"], pk_out)
 
         return {
@@ -125,6 +158,7 @@ class BioFusionMoE(nn.Module):
             "pk_factors": pk_out,
             "biomoe": biomoe_out,
             "modality_weights": modality_weights,
+            "modality_weights_per_sample": modality_weights_per_sample,
             "conformer_attention_weights": conf_attn_weights,
             "fused_embedding": fused,
         }

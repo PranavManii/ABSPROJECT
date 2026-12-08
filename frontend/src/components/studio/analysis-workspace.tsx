@@ -34,9 +34,14 @@ import { cn } from "@/lib/utils";
 
 const EXAMPLES = [
   { name: "Aspirin", smiles: "CC(=O)Oc1ccccc1C(=O)O", note: "Analgesic · acidic" },
-  { name: "Caffeine", smiles: "Cn1cnc2c1c(=O)n(C)c(=O)n2C", note: "Stimulant · heterocycle" },
-  { name: "Metformin", smiles: "CN(C)C(=N)NC(=N)N", note: "Antidiabetic · basic" },
+  { name: "Dolo 650 (Paracetamol)", smiles: "CC(=O)Nc1ccc(O)cc1", note: "Analgesic / antipyretic · phenolic" },
   { name: "Ibuprofen", smiles: "CC(C)Cc1ccc(cc1)C(C)C(=O)O", note: "NSAID · lipophilic" },
+  { name: "Cetirizine", smiles: "O=C(O)COCCN1CCN(C(c2ccccc2)c2ccc(Cl)cc2)CC1", note: "Antihistamine · zwitterionic" },
+  { name: "Amoxicillin", smiles: "CC1(C)S[C@@H]2[C@H](NC(=O)[C@H](N)c3ccc(O)cc3)C(=O)N2[C@H]1C(=O)O", note: "Beta-lactam antibiotic · zwitterionic" },
+  { name: "Omeprazole", smiles: "COc1ccc2nc(S(=O)Cc3ncc(C)c(OC)c3C)[nH]c2c1", note: "PPI · heterocyclic sulfoxide" },
+  { name: "Caffeine", smiles: "Cn1cnc2c1c(=O)n(C)c(=O)n2C", note: "Stimulant · heterocycle" },
+  { name: "Diclofenac", smiles: "O=C(O)Cc1ccccc1Nc1c(Cl)cccc1Cl", note: "NSAID · acidic dichloroaniline" },
+  { name: "Metformin", smiles: "CN(C)C(=N)NC(=N)N", note: "Antidiabetic · basic" },
   { name: "Warfarin", smiles: "CC(=O)CC(c1ccccc1)c1c(O)c2ccccc2oc1=O", note: "Anticoagulant" },
 ];
 

@@ -11,7 +11,6 @@ import {
   FlaskConical,
   History,
   Home,
-  LineChart,
   Menu,
   MessageSquare,
   Settings2,
@@ -29,7 +28,6 @@ const NAV_GROUPS = [
     label: "Research",
     items: [
       { href: "/analysis", label: "Molecular Analysis", icon: Sparkles },
-      { href: "/predictions", label: "Prediction Results", icon: LineChart },
       { href: "/optimization", label: "Optimization", icon: FlaskConical },
     ],
   },

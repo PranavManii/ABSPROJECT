@@ -336,3 +336,80 @@ def test_vectorized_conformer_and_calibration_selection_invariants():
         )
         assert len(shap_items) > 0
         assert all("feature" in x and "raw_value" in x for x in shap_items)
+
+
+def test_v3_2_ad_tautomer_invariance_and_transporter_descriptors():
+    from rdkit import Chem
+
+    from app.molecular.descriptors import (
+        V3_2_TRANSPORTER_PHYSICOCHEMICAL_NAMES,
+        compute_transporter_physicochemical_descriptors,
+        extract_tabular_feature_vector,
+    )
+    from app.uncertainty.domain import assess_applicability_domain
+
+    # 1. Tautomer invariance + acyclic scaffold handling in Applicability Domain
+    train_subset = [
+        "CCCCCCCCSC(=N)N",  # acyclic reference
+        "CC(=O)Oc1ccccc1C(=O)O",
+        "CC(C)NCC(O)COc1cccc2ccccc12",
+    ]
+    ad_met1 = assess_applicability_domain("CN(C)C(=N)NC(=N)N", train_subset)
+    ad_met2 = assess_applicability_domain("CN(C)C(=N)N=C(N)N", train_subset)
+    assert ad_met1["max_tanimoto"] == ad_met2["max_tanimoto"]
+    assert ad_met1["nearest_neighbors"] == ad_met2["nearest_neighbors"]
+    assert ad_met1["status"] == ad_met2["status"] == "out_of_domain"
+    assert ad_met1["is_novel_scaffold"] is False  # acyclic "" exists via octyl isothiourea
+
+    # Acyclic query must be marked novel if training set has zero acyclic compounds
+    ring_only_train = ["CC(=O)Oc1ccccc1C(=O)O", "c1ccccc1"]
+    ad_acyclic_novel = assess_applicability_domain("CN(C)C(=N)NC(=N)N", ring_only_train)
+    assert ad_acyclic_novel["is_novel_scaffold"] is True
+
+    # 2. v3_2 non-duplicate ionizable charge & transporter descriptors
+    met_mol = Chem.MolFromSmiles("CN(C)C(=N)NC(=N)N")
+    asp_mol = Chem.MolFromSmiles("CC(=O)Oc1ccccc1C(=O)O")
+    assert met_mol is not None and asp_mol is not None
+
+    d_met = compute_transporter_physicochemical_descriptors(met_mol)
+    d_asp = compute_transporter_physicochemical_descriptors(asp_mol)
+    assert d_met["CountGuanidineOrBiguanide"] >= 1.0
+    assert d_met["NetPhysiologicalChargeProxy"] > 0.0
+    assert d_asp["CountCarboxylicAcid"] == 1.0
+    assert d_asp["NetPhysiologicalChargeProxy"] < 0.0
+
+    vec_v1, _ = extract_tabular_feature_vector(met_mol, feature_set="v1")
+    vec_v3, _ = extract_tabular_feature_vector(met_mol, feature_set="v3_rich")
+    vec_v32, names_v32 = extract_tabular_feature_vector(met_mol, feature_set="v3_2")
+    assert len(vec_v1) == 705
+    assert len(vec_v3) == 1729
+    assert len(vec_v32) == 1729 + len(V3_2_TRANSPORTER_PHYSICOCHEMICAL_NAMES)
+    assert np.all(np.isfinite(vec_v32))
+    assert len(set(names_v32)) == len(names_v32)
+
+    # 3. Candidate v3.2 bundle round-trip check (non-destructive; v3.1 stays production)
+    from pathlib import Path
+
+    v32_pt = (
+        Path(__file__).resolve().parents[1]
+        / "artifacts/models/tdc_hob_v3_2/hob_expanded/biofusion_hybrid_v3_2.pt"
+    )
+    if v32_pt.is_file():
+        from app.ml.hybrid_v3_2 import load_v3_2_bundle, predict_with_v3_2
+
+        bundle = load_v3_2_bundle(v32_pt, device="cpu")
+        preds = predict_with_v3_2(
+            bundle,
+            ["CC(=O)Oc1ccccc1C(=O)O", "CN(C)C(=N)NC(=N)N", "CN(C)C(=N)N=C(N)N"],
+            use_mc_dropout=False,
+        )
+        assert len(preds) == 3
+        for item in preds:
+            out = item["outputs"]
+            assert out["hia_continuous_pct"] is None
+            assert out["hob_continuous_pct"] is None
+            assert out["hob_50_prob"] <= out["hob_20_prob"] + 1e-6
+            assert item["uncertainty_raw"]["epistemic_hob_std"] is None
+        assert preds[0]["applicability_domain"]["status"] == "in_domain"
+        assert preds[1]["applicability_domain"]["max_tanimoto"] == preds[2]["applicability_domain"]["max_tanimoto"]
+        assert preds[1]["applicability_domain"]["status"] == "out_of_domain"

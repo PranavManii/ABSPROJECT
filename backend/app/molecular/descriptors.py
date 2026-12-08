@@ -146,6 +146,115 @@ def compute_rdkit_descriptors(mol: Chem.Mol) -> dict[str, float]:
     return raw
 
 
+_V3_2_SMARTS_DEFS: tuple[tuple[str, str], ...] = (
+    ("CountCarboxylicAcid", "[CX3](=O)[OX2H1]"),
+    ("CountSulfonamide", "[SX4](=[OX1])(=[OX1])[NX3]"),
+    ("CountTetrazole", "[nH]1nnnn1"),
+    ("CountPhenol", "[OX2H][cX3]"),
+    ("CountPhosphate", "[PX4](=[OX1])([OX2H])"),
+    (
+        "CountBasicAliphaticAmine",
+        "[NX3;H2,H1,H0;!$(NC=O);!$(NC=S);!$(NS=O);!$([N]a);!$(N[N,O,S]);!$(N=*);!$(N#*)]",
+    ),
+    ("CountGuanidineOrBiguanide", "[NX3;H2,H1,H0][CX3](=[NX2])[NX3;H2,H1,H0]"),
+    ("CountQuaternaryAmmonium", "[NX4+]"),
+    ("CountBasicAzaAromatic", "[nX2;r5,r6;!$([n+])]"),
+    ("CountAmide", "[NX3][CX3](=[OX1])[#6]"),
+)
+_V3_2_SMARTS_MOLS: dict[str, Chem.Mol | None] = {
+    name: Chem.MolFromSmarts(smarts) for name, smarts in _V3_2_SMARTS_DEFS
+}
+
+V3_2_TRANSPORTER_PHYSICOCHEMICAL_NAMES: list[str] = [name for name, _ in _V3_2_SMARTS_DEFS] + [
+    "HalogenCount",
+    "TotalAcidicGroupCount",
+    "TotalBasicGroupCount",
+    "NetPhysiologicalChargeProxy",
+    "IsZwitterionProxy",
+    "LogD74_Approx",
+    "LipinskiViolations",
+    "TPSA_Per_MolWt",
+    "RotBonds_Per_HeavyAtom",
+    "HBD_HBA_Ratio",
+    "AromaticAtomFraction",
+]
+
+
+def compute_transporter_physicochemical_descriptors(
+    mol: Chem.Mol,
+    base_desc: dict[str, float] | None = None,
+) -> dict[str, float]:
+    """Compute lightweight pH-7.4 ionization, transporter-relevance, and normalized polarity features."""
+    rd = base_desc if base_desc is not None else compute_rdkit_descriptors(mol)
+    out: dict[str, float] = {}
+    for name, _ in _V3_2_SMARTS_DEFS:
+        pat = _V3_2_SMARTS_MOLS.get(name)
+        out[name] = float(len(mol.GetSubstructMatches(pat))) if pat is not None else 0.0
+
+    # Avoid double-counting guanidine nitrogens inside simple aliphatic amine SMARTS matches
+    guanidine_pat = _V3_2_SMARTS_MOLS.get("CountGuanidineOrBiguanide")
+    if guanidine_pat is not None and out["CountGuanidineOrBiguanide"] > 0:
+        g_atoms = {idx for match in mol.GetSubstructMatches(guanidine_pat) for idx in match}
+        amine_pat = _V3_2_SMARTS_MOLS.get("CountBasicAliphaticAmine")
+        if amine_pat is not None:
+            non_guan_amines = sum(
+                1 for match in mol.GetSubstructMatches(amine_pat) if match[0] not in g_atoms
+            )
+            out["CountBasicAliphaticAmine"] = float(non_guan_amines)
+
+    halogen_count = sum(1 for atom in mol.GetAtoms() if atom.GetAtomicNum() in {9, 17, 35, 53})
+    acidic_total = (
+        out["CountCarboxylicAcid"]
+        + out["CountSulfonamide"]
+        + out["CountTetrazole"]
+        + out["CountPhenol"]
+        + out["CountPhosphate"]
+    )
+    basic_protonatable = out["CountBasicAliphaticAmine"] + out["CountGuanidineOrBiguanide"]
+    basic_total = basic_protonatable + out["CountQuaternaryAmmonium"]
+
+    formal_q = rd["FormalCharge"]
+    net_charge = formal_q + basic_protonatable - acidic_total
+    is_zwitterion = 1.0 if (acidic_total >= 1.0 and basic_total >= 1.0) else 0.0
+
+    mw = max(rd["MolWt"], 1.0)
+    logp = rd["MolLogP"]
+    tpsa = rd["TPSA"]
+    hbd = rd["NumHDonors"]
+    hba = rd["NumHAcceptors"]
+    rb = rd["NumRotatableBonds"]
+    heavy = max(rd["HeavyAtomCount"], 1.0)
+    aromatic_atoms = sum(1 for atom in mol.GetAtoms() if atom.GetIsAromatic())
+
+    lipinski_violations = float(
+        int(rd["MolWt"] > 500.0)
+        + int(logp > 5.0)
+        + int(hbd > 5.0)
+        + int(hba > 10.0)
+    )
+
+    out.update(
+        {
+            "HalogenCount": float(halogen_count),
+            "TotalAcidicGroupCount": float(acidic_total),
+            "TotalBasicGroupCount": float(basic_total),
+            "NetPhysiologicalChargeProxy": float(net_charge),
+            "IsZwitterionProxy": float(is_zwitterion),
+            "LogD74_Approx": float(logp - 0.8 * abs(net_charge)),
+            "LipinskiViolations": lipinski_violations,
+            "TPSA_Per_MolWt": float(tpsa / mw),
+            "RotBonds_Per_HeavyAtom": float(rb / heavy),
+            "HBD_HBA_Ratio": float(hbd / max(hba, 1.0)),
+            "AromaticAtomFraction": float(aromatic_atoms / heavy),
+        }
+    )
+
+    for k, v in list(out.items()):
+        if not math.isfinite(v):
+            out[k] = 0.0
+    return out
+
+
 def compute_mordred_descriptors(
     mol: Chem.Mol,
     max_descriptors: int | None = None,
@@ -228,10 +337,17 @@ def extract_tabular_feature_vector(
 
     `feature_set="v1"` preserves legacy 705-dim compatibility (RDKit + ECFP4-512 + MACCS-167).
     `feature_set="v3_rich"` appends FCFP4-1024 pharmacophoric count features used in OralAbsPredict.
+    `feature_set="v3_2"` adds non-duplicate pH-7.4 ionization, transporter, and normalized polarity descriptors.
     """
     rd_desc = compute_rdkit_descriptors(mol)
     names = list(CORE_PHYSICOCHEMICAL_NAMES)
     values = [rd_desc[n] for n in names]
+
+    if feature_set == "v3_2":
+        v32_desc = compute_transporter_physicochemical_descriptors(mol, base_desc=rd_desc)
+        for name in V3_2_TRANSPORTER_PHYSICOCHEMICAL_NAMES:
+            names.append(name)
+            values.append(v32_desc[name])
 
     if include_mordred:
         mordred_desc = compute_mordred_descriptors(mol, max_descriptors=200)
@@ -247,7 +363,7 @@ def extract_tabular_feature_vector(
         f"maccs_{i}" for i in range(len(maccs_vec))
     ]
     parts = [np.asarray(values, dtype=np.float32), ecfp_vec, maccs_vec]
-    if feature_set == "v3_rich":
+    if feature_set in {"v3_rich", "v3_2"}:
         fcfp4_vec = fps["vectors"]["fcfp4"]
         parts.append(fcfp4_vec)
         fp_names.extend([f"fcfp4_{i}" for i in range(len(fcfp4_vec))])
